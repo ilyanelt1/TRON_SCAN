@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
@@ -41,12 +41,16 @@ def save_transactions(
         timestamp = item.get("timestamp")
         if not isinstance(tx_hash, str) or not tx_hash or not isinstance(timestamp, (int, float)):
             continue
-        tx_time = datetime.fromtimestamp(timestamp / 1000, tz=timezone.utc)
+        tx_time = datetime.fromtimestamp(timestamp / 1000, tz=UTC)
         record = {
             "wallet_address": address,
             "tx_hash": tx_hash,
             "block_timestamp": tx_time,
-            "from_address": item.get("ownerAddress") if isinstance(item.get("ownerAddress"), str) else None,
+            "from_address": (
+                item.get("ownerAddress")
+                if isinstance(item.get("ownerAddress"), str)
+                else None
+            ),
             "to_address": item.get("toAddress") if isinstance(item.get("toAddress"), str) else None,
             "amount": str(item["amount"]) if item.get("amount") is not None else None,
             "raw_data": item,
