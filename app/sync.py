@@ -28,7 +28,8 @@ async def sync_wallet(
     inserted = 0
     offset = 0
 
-    for _ in range(settings.max_sync_pages):
+    page_count_limit = min(settings.max_sync_pages, (10_000 + page_size - 1) // page_size)
+    for _ in range(page_count_limit):
         page = await client.get_transactions(
             address=address,
             limit=page_size,
