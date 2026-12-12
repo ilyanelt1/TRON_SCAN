@@ -1,7 +1,7 @@
 [project]
 name = "tron-scan"
-version = "0.1.0"
-description = "Read-only TRON wallet analytics API"
+version = "0.2.0"
+description = "Read-only TRON wallet transaction tracking and analytics API"
 requires-python = ">=3.14"
 
 [tool.ruff]
@@ -27,7 +27,7 @@ asyncio_default_fixture_loop_scope = "function"
 [tool.coverage.run]
 branch = true
 source = ["app"]
-omit = ["app/__init__.py"]
+omit = ["app/__init__.py", "app/worker.py"]
 
 [tool.coverage.report]
 show_missing = true
