@@ -1,4 +1,5 @@
 import hashlib
+
 from fastapi import HTTPException
 
 BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
