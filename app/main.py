@@ -57,7 +57,7 @@ def wallets(session: Session = Depends(get_db)) -> list[WalletTrackResponse]:
 )
 def wallet_transactions(
     address: WalletAddress,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
     from_date: datetime | None = None,
     to_date: datetime | None = None,
@@ -73,6 +73,10 @@ def wallet_transactions(
         to_date = to_date.astimezone(timezone.utc)
     if from_date is not None and to_date is not None and from_date > to_date:
         raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    settings = get_settings()
+    if limit > settings.max_page_size:
+        raise HTTPException(status_code=422, detail="Requested page size exceeds configured maximum")
 
     records, total = query_transactions(session, address, limit, offset, from_date, to_date)
     return TransactionListResponse(
