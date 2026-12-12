@@ -59,7 +59,7 @@ If dates are omitted, the API synchronizes the configured initial lookback perio
 GET /api/v1/wallets/{address}/transactions?from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z&limit=100&offset=0
 ```
 
-The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 100 rows per request.
+The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 50 rows per request.
 
 ### Health
 
@@ -78,8 +78,8 @@ Configuration is available through `.env`:
 | `TRONSCAN_DATABASE_URL` | local PostgreSQL URL | Database connection |
 | `TRONSCAN_WORKER_INTERVAL_SECONDS` | 60 | Polling interval |
 | `TRONSCAN_INITIAL_SYNC_LOOKBACK_DAYS` | 30 | Initial history window |
-| `TRONSCAN_MAX_SYNC_PAGES` | 1000 | Safety cap per synchronization |
-| `TRONSCAN_MAX_PAGE_SIZE` | 100 | Maximum API page size |
+| `TRONSCAN_MAX_SYNC_PAGES` | 200 | Safety cap per synchronization |
+| `TRONSCAN_MAX_PAGE_SIZE` | 50 | Maximum API page size |
 
 ## Local development
 
