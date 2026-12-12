@@ -23,6 +23,8 @@ class TronScanClient:
         address: str,
         limit: int,
         start: int,
+        start_timestamp: int | None = None,
+        end_timestamp: int | None = None,
     ) -> dict[str, Any]:
         headers: dict[str, str] = {"Accept": "application/json"}
         if self._settings.api_key is not None:
@@ -35,6 +37,10 @@ class TronScanClient:
             "sort": "-timestamp",
             "count": "true",
         }
+        if start_timestamp is not None:
+            params["start_timestamp"] = start_timestamp
+        if end_timestamp is not None:
+            params["end_timestamp"] = end_timestamp
 
         try:
             if self._client is not None:
