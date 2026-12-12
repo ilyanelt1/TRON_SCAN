@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -44,7 +44,7 @@ class SyncRequest(BaseModel):
             return None
         if value.tzinfo is None:
             raise ValueError("datetime must include a timezone, for example Z or +00:00")
-        return value.astimezone(timezone.utc)
+        return value.astimezone(UTC)
 
 
 class SyncResponse(BaseModel):
