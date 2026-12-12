@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -51,6 +52,7 @@ def save_transactions(
             "raw_data": item,
         }
         dialect = session.get_bind().dialect.name
+        statement: Any
         if dialect == "postgresql":
             statement = pg_insert(WalletTransaction).values(**record).on_conflict_do_nothing(
                 index_elements=["wallet_address", "tx_hash"]
@@ -62,7 +64,7 @@ def save_transactions(
         else:
             raise RuntimeError(f"unsupported database dialect: {dialect}")
         result = session.execute(statement)
-        inserted += result.rowcount or 0
+        inserted += int(getattr(result, "rowcount", 0) or 0)
 
     session.commit()
     return inserted
