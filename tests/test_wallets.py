@@ -1,7 +1,8 @@
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 import respx
-from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.database import SessionLocal
@@ -10,11 +11,11 @@ from app.models import Wallet
 from app.repository import save_transactions
 from app.sync import default_sync_window
 from app.tronscan import TronScanClient, TronScanError
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 VALID_ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 BASE_URL = "https://apilist.tronscanapi.com"
-TX_TIME = "2026-12-10T12:00:00Z"
 
 
 def test_rejects_invalid_wallet_address() -> None:
@@ -174,9 +175,7 @@ def test_default_sync_window_uses_lookback_for_new_wallet() -> None:
 
 
 def test_default_sync_window_rewinds_existing_checkpoint() -> None:
-    from datetime import datetime, timedelta, timezone
-
-    checkpoint = datetime.now(timezone.utc)
+    checkpoint = datetime.now(UTC)
     start, end = default_sync_window(checkpoint, 30)
     assert start == checkpoint - timedelta(minutes=5)
     assert end >= checkpoint
