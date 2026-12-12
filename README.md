@@ -1,48 +1,104 @@
 # TRON_SCAN
 
-Read-only TRON wallet analytics service built with Python 3.14 and FastAPI.
+Read-only TRON wallet transaction collection and time-range analytics service built with Python 3.14, FastAPI, PostgreSQL 17, SQLAlchemy, and Alembic.
 
 ## Security model
 
-- The application accepts public TRON wallet addresses only.
-- It does not request, store, or use wallet private keys or seed phrases.
+- Only public TRON wallet addresses are accepted.
+- The application never asks for, stores, or uses wallet private keys or seed phrases.
 - TronScan API credentials are server-side configuration and must never be committed.
-- Upstream errors are mapped to controlled responses; credentials and upstream response bodies are not exposed.
+- Transaction payloads are public chain data; API credentials and upstream response bodies are not exposed in error responses.
 
 ## Quick start
 
 ```bash
 cp .env.example .env
-# Set TRONSCAN_API_KEY in .env if required by your TronScan API plan.
-docker compose up --build
+# Optionally add your TronScan API key to TRONSCAN_API_KEY in .env.
+docker compose up --build -d
+docker compose ps
 ```
 
-Open the API documentation at http://localhost:8000/docs.
+Open the API documentation at http://localhost:8000/docs. PostgreSQL starts first, Alembic migrations run as a one-shot service, then the API and polling worker start.
 
-## Endpoints
+For any non-local deployment, replace the example database password in `.env` with a strong generated secret. Do not expose PostgreSQL's port publicly.
+
+## API
+
+All datetimes must include a timezone. Use ISO 8601 / RFC 3339 values, preferably UTC with a trailing `Z`.
+
+### Track a wallet
+
+```http
+POST /api/v1/wallets/{address}/track
+```
+
+### List tracked wallets
+
+```http
+GET /api/v1/wallets
+```
+
+### Synchronize a historical date/time range
+
+```http
+POST /api/v1/wallets/{address}/sync
+Content-Type: application/json
+
+{
+  "from_date": "2026-12-01T00:00:00Z",
+  "to_date": "2026-12-12T23:59:59Z",
+  "page_size": 100
+}
+```
+
+If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash.
+
+### Query saved transactions by time
+
+```http
+GET /api/v1/wallets/{address}/transactions?from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z&limit=100&offset=0
+```
+
+The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 100 rows per request.
+
+### Health
 
 - `GET /health/live` — process liveness.
-- `GET /health/ready` — application readiness.
-- `GET /api/v1/wallets/{address}/transactions?limit=20&start=0` — public wallet transaction history.
+- `GET /health/ready` — database connectivity readiness.
 
-Wallet addresses are validated as Base58 TRON addresses. Pagination is bounded. The first release reads directly from TronScan; persistent storage, background synchronization, and graph analytics are planned follow-up stages.
+## Automatic monitoring
+
+The separate worker polls active tracked wallets every 60 seconds by default. It re-reads a five-minute overlap before the last successful synchronization timestamp to avoid missing transactions around boundaries; duplicate records are ignored by the database unique constraint. New wallets receive a 30-day initial lookback by default.
+
+Configuration is available through `.env`:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TRONSCAN_API_KEY` | empty | Optional TronScan API key |
+| `TRONSCAN_DATABASE_URL` | local PostgreSQL URL | Database connection |
+| `TRONSCAN_WORKER_INTERVAL_SECONDS` | 60 | Polling interval |
+| `TRONSCAN_INITIAL_SYNC_LOOKBACK_DAYS` | 30 | Initial history window |
+| `TRONSCAN_MAX_SYNC_PAGES` | 1000 | Safety cap per synchronization |
+| `TRONSCAN_MAX_PAGE_SIZE` | 100 | Maximum API page size |
 
 ## Local development
 
+Use Python 3.14:
+
 ```bash
 python -m venv .venv
-# Activate the virtual environment, then:
 python -m pip install -r requirements-dev.txt
-uvicorn app.main:app --reload
-pytest --cov=app --cov-branch
-ruff check .
-ruff format --check .
-mypy app
-bandit -q -r app
-pip-audit -r requirements.txt
-yamllint .github/workflows compose.yaml
+cp .env.example .env
 ```
 
-## CI gates
+For local tests, the test suite uses an isolated SQLite database. For running the service locally, start PostgreSQL and apply migrations:
 
-Pull requests to `main` run linting, formatting, strict type checking, tests with an 85% coverage threshold, Bandit, dependency vulnerability auditing, YAML linting, and a Docker image build. A green CI run is required evidence for merging, but does not replace staging verification against the live TronScan API.
+```bash
+alembic upgrade head
+uvicorn app.main:app --reload
+python -m app.worker
+```
+
+## Quality gates
+
+CI checks Ruff linting and formatting, strict mypy typing, pytest branch coverage (minimum 85%), Bandit, pip-audit, YAML lint, Docker image build, Compose configuration, PostgreSQL migration upgrade/downgrade/re-upgrade, and secret scanning. The CI suite mocks TronScan network responses; validate API quota and live response compatibility in staging before production.
