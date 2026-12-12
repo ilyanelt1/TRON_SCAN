@@ -47,9 +47,7 @@ def save_transactions(
             "tx_hash": tx_hash,
             "block_timestamp": tx_time,
             "from_address": (
-                item.get("ownerAddress")
-                if isinstance(item.get("ownerAddress"), str)
-                else None
+                item.get("ownerAddress") if isinstance(item.get("ownerAddress"), str) else None
             ),
             "to_address": item.get("toAddress") if isinstance(item.get("toAddress"), str) else None,
             "amount": str(item["amount"]) if item.get("amount") is not None else None,
@@ -58,12 +56,16 @@ def save_transactions(
         dialect = session.get_bind().dialect.name
         statement: Any
         if dialect == "postgresql":
-            statement = pg_insert(WalletTransaction).values(**record).on_conflict_do_nothing(
-                index_elements=["wallet_address", "tx_hash"]
+            statement = (
+                pg_insert(WalletTransaction)
+                .values(**record)
+                .on_conflict_do_nothing(index_elements=["wallet_address", "tx_hash"])
             )
         elif dialect == "sqlite":
-            statement = sqlite_insert(WalletTransaction).values(**record).on_conflict_do_nothing(
-                index_elements=["wallet_address", "tx_hash"]
+            statement = (
+                sqlite_insert(WalletTransaction)
+                .values(**record)
+                .on_conflict_do_nothing(index_elements=["wallet_address", "tx_hash"])
             )
         else:
             raise RuntimeError(f"unsupported database dialect: {dialect}")
