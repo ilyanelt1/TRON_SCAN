@@ -6,9 +6,7 @@ ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 
 
 def test_rejects_address_with_invalid_base58check_checksum() -> None:
-    response = client.get(
-        "/api/v1/wallets/T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwc/transactions"
-    )
+    response = client.get("/api/v1/wallets/T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwc/transactions")
     assert response.status_code == 422
 
 
