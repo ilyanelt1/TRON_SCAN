@@ -72,7 +72,7 @@ def wallet_transactions(
     if from_date is not None:
         from_date = from_date.astimezone(UTC)
     if to_date is not None:
-        to_date = to_date.astimezone(timezone.utc)
+        to_date = to_date.astimezone(UTC)
     if from_date is not None and to_date is not None and from_date > to_date:
         raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
 
@@ -108,7 +108,7 @@ async def synchronize_wallet(
 ) -> SyncResponse:
     validate_tron_address(address)
     settings = get_settings()
-    end = request.to_date or datetime.now(timezone.utc)
+    end = request.to_date or datetime.now(UTC)
     start = request.from_date or end - timedelta(days=settings.initial_sync_lookback_days)
     if start > end:
         raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
