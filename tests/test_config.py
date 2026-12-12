@@ -9,5 +9,5 @@ def test_settings_normalize_api_base_url() -> None:
 def test_settings_use_safe_defaults() -> None:
     settings = Settings()
     assert settings.request_timeout_seconds > 0
-    assert settings.max_page_size == 100
+    assert settings.max_page_size == 50
     assert settings.api_key is None
