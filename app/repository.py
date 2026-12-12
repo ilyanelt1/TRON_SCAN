@@ -64,11 +64,16 @@ def save_transactions(
         result = session.execute(statement)
         inserted += result.rowcount or 0
 
-    wallet = session.get(Wallet, address)
-    if wallet is not None:
-        wallet.last_synced_at = datetime.now(timezone.utc)
     session.commit()
     return inserted
+
+
+def mark_wallet_synced(session: Session, address: str, synced_through: datetime) -> None:
+    wallet = session.get(Wallet, address)
+    if wallet is None:
+        raise ValueError("wallet must be tracked before updating its synchronization checkpoint")
+    wallet.last_synced_at = synced_through
+    session.commit()
 
 
 def query_transactions(
