@@ -45,7 +45,8 @@ async def test_sync_wallet_fetches_multiple_pages_and_advances_checkpoint() -> N
             )
             wallet = session.get(Wallet, ADDRESS)
             assert wallet is not None
-            assert wallet.last_synced_at == end
+            assert wallet.last_synced_at is not None
+            assert wallet.last_synced_at.replace(tzinfo=timezone.utc) == end
     assert fetched == 3
     assert inserted == 3
     assert route.call_count == 2
