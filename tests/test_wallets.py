@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 import respx
-
 from app.config import Settings
 from app.database import SessionLocal
 from app.main import app
