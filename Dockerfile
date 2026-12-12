@@ -11,6 +11,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --system --gid app --home-dir /app app
 
 COPY app ./app
+COPY alembic.ini .
+COPY alembic ./alembic
 USER app
 EXPOSE 8000
 
