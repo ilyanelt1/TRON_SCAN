@@ -1,5 +1,7 @@
 import hashlib
 
+from fastapi import HTTPException
+
 
 BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
@@ -28,5 +30,8 @@ def is_valid_tron_address(address: str) -> bool:
 
 def validate_tron_address(address: str) -> str:
     if not is_valid_tron_address(address):
-        raise ValueError("address must be a valid Base58Check TRON mainnet address")
+        raise HTTPException(
+            status_code=422,
+            detail="address must be a valid Base58Check TRON mainnet address",
+        )
     return address
