@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.repository import save_transactions, track_wallet
+from app.repository import mark_wallet_synced, save_transactions, track_wallet
 from app.tronscan import TronScanClient
 
 
@@ -20,6 +20,8 @@ async def sync_wallet(
         raise ValueError("sync date range must be timezone-aware")
     if from_date > to_date:
         raise ValueError("from_date must not be later than to_date")
+    if page_size < 1 or page_size > settings.max_page_size:
+        raise ValueError("page_size is outside the configured bounds")
 
     track_wallet(session, address)
     fetched = 0
@@ -46,6 +48,7 @@ async def sync_wallet(
     else:
         raise RuntimeError("sync page limit reached; narrow the requested time range")
 
+    mark_wallet_synced(session, address, to_date)
     return fetched, inserted
 
 
