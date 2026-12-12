@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.repository import list_wallets, query_transactions, track_wallet
-from app.schemas import SyncRequest, SyncResponse, TransactionListResponse, WalletTrackResponse
+from app.schemas import (
+    SyncRequest,
+    SyncResponse,
+    TransactionListResponse,
+    TransactionResponse,
+    WalletTrackResponse,
+)
 from app.sync import sync_wallet
 from app.tronscan import TronScanClient, TronScanError
 
@@ -76,7 +82,7 @@ def wallet_transactions(
         offset=offset,
         from_date=from_date,
         to_date=to_date,
-        transactions=records,
+        transactions=[TransactionResponse.model_validate(record) for record in records],
     )
 
 
