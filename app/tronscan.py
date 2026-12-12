@@ -28,7 +28,7 @@ class TronScanClient:
         if self._settings.api_key is not None:
             headers["TRON-PRO-API-KEY"] = self._settings.api_key.get_secret_value()
 
-        params = {
+        params: dict[str, str | int] = {
             "address": address,
             "limit": limit,
             "start": start,
