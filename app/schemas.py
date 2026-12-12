@@ -35,7 +35,7 @@ class TransactionListResponse(BaseModel):
 class SyncRequest(BaseModel):
     from_date: datetime | None = None
     to_date: datetime | None = None
-    page_size: int = Field(default=100, ge=1, le=100)
+    page_size: int = Field(default=50, ge=1, le=50)
 
     @field_validator("from_date", "to_date")
     @classmethod
