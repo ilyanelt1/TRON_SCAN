@@ -54,6 +54,39 @@ async def test_sync_wallet_fetches_multiple_pages_and_advances_checkpoint() -> N
 
 @pytest.mark.asyncio
 @respx.mock
+async def test_sync_completes_when_reported_total_reached_at_page_limit() -> None:
+    respx.get(f"{BASE_URL}/api/transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 2,
+                "data": [
+                    {"hash": "one", "timestamp": 1791547200000},
+                    {"hash": "two", "timestamp": 1791547201000},
+                ],
+            },
+        )
+    )
+    settings = Settings(max_sync_pages=1)
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            fetched, inserted = await sync_wallet(
+                session,
+                TronScanClient(settings, http_client),
+                settings,
+                ADDRESS,
+                start,
+                end,
+                2,
+            )
+    assert fetched == 2
+    assert inserted == 2
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_incomplete_sync_does_not_advance_checkpoint() -> None:
     respx.get(f"{BASE_URL}/api/transaction").mock(
         return_value=httpx.Response(
@@ -91,14 +124,14 @@ async def test_sync_wallet_rejects_naive_datetime() -> None:
     now = datetime.now(UTC)
     with SessionLocal() as session, pytest.raises(ValueError, match="timezone-aware"):
         await sync_wallet(
-                session,
-                TronScanClient(Settings()),
-                Settings(),
-                ADDRESS,
-                now.replace(tzinfo=None),
-                now,
-                10,
-            )
+            session,
+            TronScanClient(Settings()),
+            Settings(),
+            ADDRESS,
+            now.replace(tzinfo=None),
+            now,
+            10,
+        )
 
 
 @pytest.mark.asyncio
@@ -106,14 +139,14 @@ async def test_sync_wallet_rejects_reversed_range() -> None:
     now = datetime.now(UTC)
     with SessionLocal() as session, pytest.raises(ValueError, match="from_date"):
         await sync_wallet(
-                session,
-                TronScanClient(Settings()),
-                Settings(),
-                ADDRESS,
-                now,
-                now - timedelta(seconds=1),
-                10,
-            )
+            session,
+            TronScanClient(Settings()),
+            Settings(),
+            ADDRESS,
+            now,
+            now - timedelta(seconds=1),
+            10,
+        )
 
 
 @pytest.mark.asyncio
@@ -122,11 +155,11 @@ async def test_sync_wallet_rejects_page_size_above_configuration() -> None:
     settings = Settings(max_page_size=5)
     with SessionLocal() as session, pytest.raises(ValueError, match="page_size"):
         await sync_wallet(
-                session,
-                TronScanClient(settings),
-                settings,
-                ADDRESS,
-                now,
-                now + timedelta(seconds=1),
-                6,
-            )
+            session,
+            TronScanClient(settings),
+            settings,
+            ADDRESS,
+            now,
+            now + timedelta(seconds=1),
+            6,
+        )
