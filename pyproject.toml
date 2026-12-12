@@ -13,9 +13,16 @@ src = ["app", "tests"]
 select = ["E", "F", "I", "UP", "B", "SIM", "S", "RUF"]
 ignore = ["S101"]
 
+[tool.ruff.lint.per-file-ignores]
+"app/main.py" = ["B008"]
+
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.pytest_env]
+TRONSCAN_DATABASE_URL = "sqlite://"
+TRONSCAN_API_BASE_URL = "https://apilist.tronscanapi.com"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
