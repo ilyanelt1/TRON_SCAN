@@ -1,11 +1,11 @@
 import httpx
 import pytest
 import respx
-from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import app
 from app.tronscan import TronScanClient, TronScanError
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 VALID_ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
@@ -88,7 +88,7 @@ async def test_tronscan_client_rejects_unexpected_payload() -> None:
     )
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with pytest.raises(TronScanError):
-            await TronScanClient(Settings(), http_client).get_transactions(
+            await TronScanClient(settings=Settings(), client=http_client).get_transactions(
                 VALID_ADDRESS,
                 10,
                 0,
