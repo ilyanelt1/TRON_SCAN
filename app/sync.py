@@ -1,0 +1,60 @@
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.repository import save_transactions, track_wallet
+from app.tronscan import TronScanClient
+
+
+async def sync_wallet(
+    session: Session,
+    client: TronScanClient,
+    settings: Settings,
+    address: str,
+    from_date: datetime,
+    to_date: datetime,
+    page_size: int,
+) -> tuple[int, int]:
+    if from_date.tzinfo is None or to_date.tzinfo is None:
+        raise ValueError("sync date range must be timezone-aware")
+    if from_date > to_date:
+        raise ValueError("from_date must not be later than to_date")
+
+    track_wallet(session, address)
+    fetched = 0
+    inserted = 0
+    offset = 0
+
+    for _ in range(settings.max_sync_pages):
+        page = await client.get_transactions(
+            address=address,
+            limit=page_size,
+            start=offset,
+            start_timestamp=int(from_date.timestamp() * 1000),
+            end_timestamp=int(to_date.timestamp() * 1000),
+        )
+        records = page.get("data", [])
+        if not isinstance(records, list):
+            raise ValueError("TronScan returned an invalid transaction page")
+        normalized = [record for record in records if isinstance(record, dict)]
+        fetched += len(normalized)
+        inserted += save_transactions(session, address, normalized)
+        if len(normalized) < page_size:
+            break
+        offset += len(normalized)
+    else:
+        raise RuntimeError("sync page limit reached; narrow the requested time range")
+
+    return fetched, inserted
+
+
+def default_sync_window(last_synced_at: datetime | None, lookback_days: int) -> tuple[datetime, datetime]:
+    now = datetime.now(timezone.utc)
+    if last_synced_at is None:
+        start = now - timedelta(days=lookback_days)
+    else:
+        if last_synced_at.tzinfo is None:
+            last_synced_at = last_synced_at.replace(tzinfo=timezone.utc)
+        start = last_synced_at - timedelta(minutes=5)
+    return start, now
