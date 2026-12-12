@@ -33,7 +33,11 @@ async def health_ready() -> dict[str, str]:
     return {"status": "ready"}
 
 
-@app.get("/api/v1/wallets/{address}/transactions", response_model=WalletTransactionsResponse, tags=["wallets"])
+@app.get(
+    "/api/v1/wallets/{address}/transactions",
+    response_model=WalletTransactionsResponse,
+    tags=["wallets"],
+)
 async def wallet_transactions(
     address: Annotated[str, Path(pattern=r"^T[1-9A-HJ-NP-Za-km-z]{33}$")],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -41,13 +45,28 @@ async def wallet_transactions(
 ) -> WalletTransactionsResponse:
     settings = get_settings()
     if limit > settings.max_page_size:
-        raise HTTPException(status_code=422, detail="Requested page size exceeds configured maximum")
+        raise HTTPException(
+            status_code=422,
+            detail="Requested page size exceeds configured maximum",
+        )
+
     try:
         payload = await TronScanClient(settings).get_transactions(address, limit, start)
     except TronScanError as exc:
-        raise HTTPException(status_code=502, detail="Unable to retrieve wallet transactions") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to retrieve wallet transactions",
+        ) from exc
+
     transactions = payload.get("data", [])
     total = payload.get("total", len(transactions))
     if not isinstance(total, int):
         total = len(transactions)
-    return WalletTransactionsResponse(address=address, total=total, start=start, limit=limit, transactions=transactions)
+
+    return WalletTransactionsResponse(
+        address=address,
+        total=total,
+        start=start,
+        limit=limit,
+        transactions=transactions,
+    )
