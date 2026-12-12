@@ -59,7 +59,7 @@ If dates are omitted, the API synchronizes the configured initial lookback perio
 GET /api/v1/wallets/{address}/transactions?from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z&limit=100&offset=0
 ```
 
-The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 50 rows per request.
+The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 50 rows per request. TronScan's transaction-list API limits each page to 50 records and caps the requested offset range at 10,000; a single historical sync is therefore bounded to that provider window.
 
 ### Health
 
