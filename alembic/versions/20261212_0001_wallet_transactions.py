@@ -4,8 +4,8 @@ Revision ID: 20261212_0001
 Revises:
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "20261212_0001"
 down_revision = None
@@ -18,7 +18,12 @@ def upgrade() -> None:
         "wallets",
         sa.Column("address", sa.String(length=34), primary_key=True),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
         sa.Column("last_synced_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_table(
