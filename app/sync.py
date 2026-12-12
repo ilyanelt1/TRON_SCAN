@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -28,7 +28,10 @@ async def sync_wallet(
     inserted = 0
     offset = 0
 
-    page_count_limit = min(settings.max_sync_pages, (10_000 + page_size - 1) // page_size)
+    page_count_limit = min(
+        settings.max_sync_pages,
+        (10_000 + page_size - 1) // page_size,
+    )
     for _ in range(page_count_limit):
         page = await client.get_transactions(
             address=address,
@@ -43,7 +46,10 @@ async def sync_wallet(
         normalized = [record for record in records if isinstance(record, dict)]
         fetched += len(normalized)
         inserted += save_transactions(session, address, normalized)
+        reported_total = page.get("total")
         if len(normalized) < page_size:
+            break
+        if isinstance(reported_total, int) and offset + len(normalized) >= reported_total:
             break
         offset += len(normalized)
     else:
@@ -53,8 +59,11 @@ async def sync_wallet(
     return fetched, inserted
 
 
-def default_sync_window(last_synced_at: datetime | None, lookback_days: int) -> tuple[datetime, datetime]:
-    now = datetime.now(timezone.utc)
+def default_sync_window(
+    last_synced_at: datetime | None,
+    lookback_days: int,
+) -> tuple[datetime, datetime]:
+    now = datetime.now(UTC)
     if last_synced_at is None:
         start = now - timedelta(days=lookback_days)
     else:
