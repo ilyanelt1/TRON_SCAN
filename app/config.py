@@ -28,7 +28,12 @@ class Settings(BaseSettings):
             raise ValueError("request timeout must be positive")
         return value
 
-    @field_validator("max_page_size", "worker_interval_seconds", "initial_sync_lookback_days", "max_sync_pages")
+    @field_validator(
+        "max_page_size",
+        "worker_interval_seconds",
+        "initial_sync_lookback_days",
+        "max_sync_pages",
+    )
     @classmethod
     def validate_positive_integer(cls, value: int) -> int:
         if value < 1:
