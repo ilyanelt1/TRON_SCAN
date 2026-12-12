@@ -1,6 +1,5 @@
-from fastapi.testclient import TestClient
-
 from app.main import app
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
@@ -8,7 +7,7 @@ ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 
 def test_rejects_address_with_invalid_base58check_checksum() -> None:
     response = client.get(
-        "/api/v1/wallets/T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwXb/transactions"
+        "/api/v1/wallets/T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwc/transactions"
     )
     assert response.status_code == 422
 
