@@ -68,6 +68,6 @@ def default_sync_window(
         start = now - timedelta(days=lookback_days)
     else:
         if last_synced_at.tzinfo is None:
-            last_synced_at = last_synced_at.replace(tzinfo=timezone.utc)
+            last_synced_at = last_synced_at.replace(tzinfo=UTC)
         start = last_synced_at - timedelta(minutes=5)
     return start, now
