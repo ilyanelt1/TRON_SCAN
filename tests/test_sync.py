@@ -6,6 +6,7 @@ import respx
 
 from app.config import Settings
 from app.database import SessionLocal
+from app.models import Wallet
 from app.sync import sync_wallet
 from app.tronscan import TronScanClient
 
@@ -15,7 +16,7 @@ BASE_URL = "https://apilist.tronscanapi.com"
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_sync_wallet_fetches_multiple_pages() -> None:
+async def test_sync_wallet_fetches_multiple_pages_and_advances_checkpoint() -> None:
     route = respx.get(f"{BASE_URL}/api/transaction")
     route.side_effect = [
         httpx.Response(
@@ -42,6 +43,9 @@ async def test_sync_wallet_fetches_multiple_pages() -> None:
                 end,
                 2,
             )
+            wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at == end
     assert fetched == 3
     assert inserted == 3
     assert route.call_count == 2
@@ -49,7 +53,7 @@ async def test_sync_wallet_fetches_multiple_pages() -> None:
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_sync_wallet_stops_at_configured_page_cap() -> None:
+async def test_incomplete_sync_does_not_advance_checkpoint() -> None:
     respx.get(f"{BASE_URL}/api/transaction").mock(
         return_value=httpx.Response(
             200,
@@ -76,6 +80,9 @@ async def test_sync_wallet_stops_at_configured_page_cap() -> None:
                     end,
                     2,
                 )
+            wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at is None
 
 
 @pytest.mark.asyncio
@@ -107,4 +114,21 @@ async def test_sync_wallet_rejects_reversed_range() -> None:
                 now,
                 now - timedelta(seconds=1),
                 10,
+            )
+
+
+@pytest.mark.asyncio
+async def test_sync_wallet_rejects_page_size_above_configuration() -> None:
+    now = datetime.now(timezone.utc)
+    settings = Settings(max_page_size=5)
+    with SessionLocal() as session:
+        with pytest.raises(ValueError, match="page_size"):
+            await sync_wallet(
+                session,
+                TronScanClient(settings),
+                settings,
+                ADDRESS,
+                now,
+                now + timedelta(seconds=1),
+                6,
             )
