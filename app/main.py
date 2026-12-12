@@ -18,6 +18,7 @@ from app.schemas import (
 )
 from app.sync import sync_wallet
 from app.tronscan import TronScanClient, TronScanError
+from app.validation import validate_tron_address
 
 app = FastAPI(
     title="TRON_SCAN API",
@@ -41,6 +42,7 @@ async def health_ready(session: Session = Depends(get_db)) -> dict[str, str]:
 
 @app.post("/api/v1/wallets/{address}/track", response_model=WalletTrackResponse, tags=["wallets"])
 def add_wallet(address: WalletAddress, session: Session = Depends(get_db)) -> WalletTrackResponse:
+    validate_tron_address(address)
     wallet = track_wallet(session, address)
     return WalletTrackResponse.model_validate(wallet)
 
@@ -74,6 +76,7 @@ def wallet_transactions(
     if from_date is not None and to_date is not None and from_date > to_date:
         raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
 
+    validate_tron_address(address)
     settings = get_settings()
     if limit > settings.max_page_size:
         raise HTTPException(status_code=422, detail="Requested page size exceeds configured maximum")
@@ -100,6 +103,7 @@ async def synchronize_wallet(
     request: SyncRequest,
     session: Session = Depends(get_db),
 ) -> SyncResponse:
+    validate_tron_address(address)
     settings = get_settings()
     end = request.to_date or datetime.now(timezone.utc)
     start = request.from_date or end - timedelta(days=settings.initial_sync_lookback_days)
