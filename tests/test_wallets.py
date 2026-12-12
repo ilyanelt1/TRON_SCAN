@@ -1,14 +1,20 @@
 import httpx
 import pytest
 import respx
-from app.config import Settings
-from app.main import app
-from app.tronscan import TronScanClient, TronScanError
 from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.database import SessionLocal
+from app.main import app
+from app.models import Wallet
+from app.repository import save_transactions
+from app.sync import default_sync_window
+from app.tronscan import TronScanClient, TronScanError
 
 client = TestClient(app)
 VALID_ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 BASE_URL = "https://apilist.tronscanapi.com"
+TX_TIME = "2026-12-10T12:00:00Z"
 
 
 def test_rejects_invalid_wallet_address() -> None:
@@ -21,74 +27,156 @@ def test_rejects_invalid_pagination() -> None:
     assert response.status_code == 422
 
 
+def test_tracks_wallet_and_lists_it() -> None:
+    tracked = client.post(f"/api/v1/wallets/{VALID_ADDRESS}/track")
+    listed = client.get("/api/v1/wallets")
+    assert tracked.status_code == 200
+    assert tracked.json()["address"] == VALID_ADDRESS
+    assert listed.status_code == 200
+    assert listed.json()[0]["address"] == VALID_ADDRESS
+
+
+def test_filters_saved_transactions_by_inclusive_time_range() -> None:
+    with SessionLocal() as session:
+        session.add(Wallet(address=VALID_ADDRESS))
+        session.commit()
+        save_transactions(
+            session,
+            VALID_ADDRESS,
+            [
+                {"hash": "older", "timestamp": 1791547199000},
+                {"hash": "inside", "timestamp": 1791547200000},
+                {"hash": "newer", "timestamp": 1791547201000},
+            ],
+        )
+    response = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transactions",
+        params={
+            "from_date": "2026-10-09T12:00:00Z",
+            "to_date": "2026-10-09T12:00:00Z",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert response.json()["transactions"][0]["tx_hash"] == "inside"
+
+
+def test_rejects_naive_datetime_filter() -> None:
+    response = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transactions?from_date=2026-12-01T00:00:00"
+    )
+    assert response.status_code == 422
+
+
+def test_rejects_reversed_datetime_filter() -> None:
+    response = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transactions",
+        params={
+            "from_date": "2026-12-12T00:00:00Z",
+            "to_date": "2026-12-01T00:00:00Z",
+        },
+    )
+    assert response.status_code == 422
+
+
 @respx.mock
-def test_wallet_transactions_endpoint_returns_public_data() -> None:
+def test_sync_endpoint_saves_transactions_for_requested_time_window() -> None:
     route = respx.get(f"{BASE_URL}/api/transaction").mock(
         return_value=httpx.Response(
             200,
-            json={"total": 1, "data": [{"hash": "transaction-hash"}]},
+            json={
+                "total": 1,
+                "data": [
+                    {
+                        "hash": "tx-001",
+                        "timestamp": 1791547200000,
+                        "ownerAddress": VALID_ADDRESS,
+                        "toAddress": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "amount": "2500000",
+                    }
+                ],
+            },
         )
     )
-    response = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/transactions")
-    assert response.status_code == 200
-    assert response.json()["total"] == 1
-    assert response.json()["transactions"][0]["hash"] == "transaction-hash"
-    assert route.called
-
-
-@respx.mock
-def test_wallet_endpoint_hides_upstream_error_details() -> None:
-    respx.get(f"{BASE_URL}/api/transaction").mock(return_value=httpx.Response(503))
-    response = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/transactions")
-    assert response.status_code == 502
-    assert response.json()["detail"] == "Unable to retrieve wallet transactions"
-
-
-@pytest.mark.asyncio
-@respx.mock
-async def test_tronscan_client_parses_transaction_payload() -> None:
-    route = respx.get(f"{BASE_URL}/api/transaction").mock(
-        return_value=httpx.Response(200, json={"total": 1, "data": [{"hash": "abc"}]})
+    response = client.post(
+        f"/api/v1/wallets/{VALID_ADDRESS}/sync",
+        json={"from_date": "2026-10-09T12:00:00Z", "to_date": "2026-10-09T13:00:00Z"},
     )
-    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
-        tron_client = TronScanClient(Settings(), http_client)
-        result = await tron_client.get_transactions(VALID_ADDRESS, 10, 0)
+    assert response.status_code == 200
+    assert response.json()["fetched"] == 1
+    assert response.json()["inserted"] == 1
     assert route.called
-    assert result["data"] == [{"hash": "abc"}]
+    assert route.calls[0].request.url.params["start_timestamp"] == "1791547200000"
+    query = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/transactions")
+    assert query.json()["total"] == 1
+
+
+@respx.mock
+def test_sync_is_idempotent_for_duplicate_transaction_hash() -> None:
+    respx.get(f"{BASE_URL}/api/transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={"data": [{"hash": "repeat", "timestamp": 1791547200000}]},
+        )
+    )
+    payload = {"from_date": "2026-10-09T12:00:00Z", "to_date": "2026-10-09T13:00:00Z"}
+    first = client.post(f"/api/v1/wallets/{VALID_ADDRESS}/sync", json=payload)
+    second = client.post(f"/api/v1/wallets/{VALID_ADDRESS}/sync", json=payload)
+    assert first.json()["inserted"] == 1
+    assert second.json()["inserted"] == 0
+
+
+@respx.mock
+def test_sync_maps_upstream_failure_to_gateway_error() -> None:
+    respx.get(f"{BASE_URL}/api/transaction").mock(return_value=httpx.Response(503))
+    response = client.post(
+        f"/api/v1/wallets/{VALID_ADDRESS}/sync",
+        json={"from_date": "2026-10-09T12:00:00Z", "to_date": "2026-10-09T13:00:00Z"},
+    )
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Wallet synchronization failed"
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_tronscan_client_sends_api_key() -> None:
+async def test_tronscan_client_sends_api_key_and_time_range() -> None:
     route = respx.get(f"{BASE_URL}/api/transaction").mock(
         return_value=httpx.Response(200, json={"data": []})
     )
     settings = Settings(api_key="test-secret")
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
-        await TronScanClient(settings, http_client).get_transactions(VALID_ADDRESS, 10, 0)
+        await TronScanClient(settings, http_client).get_transactions(
+            VALID_ADDRESS,
+            10,
+            0,
+            start_timestamp=1000,
+            end_timestamp=2000,
+        )
     assert route.calls[0].request.headers["TRON-PRO-API-KEY"] == "test-secret"
+    assert route.calls[0].request.url.params["start_timestamp"] == "1000"
+    assert route.calls[0].request.url.params["end_timestamp"] == "2000"
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_tronscan_client_maps_http_error() -> None:
-    respx.get(f"{BASE_URL}/api/transaction").mock(return_value=httpx.Response(503))
-    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
-        tron_client = TronScanClient(Settings(), http_client)
-        with pytest.raises(TronScanError):
-            await tron_client.get_transactions(VALID_ADDRESS, 10, 0)
-
-
-@pytest.mark.asyncio
-@respx.mock
-async def test_tronscan_client_rejects_unexpected_payload() -> None:
+async def test_tronscan_client_rejects_invalid_json() -> None:
     respx.get(f"{BASE_URL}/api/transaction").mock(
-        return_value=httpx.Response(200, json={"data": "not-a-list"})
+        return_value=httpx.Response(200, content=b"not-json")
     )
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with pytest.raises(TronScanError):
-            await TronScanClient(settings=Settings(), client=http_client).get_transactions(
-                VALID_ADDRESS,
-                10,
-                0,
-            )
+            await TronScanClient(Settings(), http_client).get_transactions(VALID_ADDRESS, 10, 0)
+
+
+def test_default_sync_window_uses_lookback_for_new_wallet() -> None:
+    start, end = default_sync_window(None, 7)
+    assert round((end - start).total_seconds()) == 7 * 24 * 60 * 60
+
+
+def test_default_sync_window_rewinds_existing_checkpoint() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    checkpoint = datetime.now(timezone.utc)
+    start, end = default_sync_window(checkpoint, 30)
+    assert start == checkpoint - timedelta(minutes=5)
+    assert end >= checkpoint
