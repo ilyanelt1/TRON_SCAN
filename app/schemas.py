@@ -4,6 +4,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class WalletTrackResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     address: str
     is_active: bool
     created_at: datetime
