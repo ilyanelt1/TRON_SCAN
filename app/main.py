@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import httpx
@@ -70,7 +70,7 @@ def wallet_transactions(
     if to_date is not None and to_date.tzinfo is None:
         raise HTTPException(status_code=422, detail="to_date must include a timezone")
     if from_date is not None:
-        from_date = from_date.astimezone(timezone.utc)
+        from_date = from_date.astimezone(UTC)
     if to_date is not None:
         to_date = to_date.astimezone(timezone.utc)
     if from_date is not None and to_date is not None and from_date > to_date:
@@ -79,7 +79,10 @@ def wallet_transactions(
     validate_tron_address(address)
     settings = get_settings()
     if limit > settings.max_page_size:
-        raise HTTPException(status_code=422, detail="Requested page size exceeds configured maximum")
+        raise HTTPException(
+            status_code=422,
+            detail="Requested page size exceeds configured maximum",
+        )
 
     records, total = query_transactions(session, address, limit, offset, from_date, to_date)
     return TransactionListResponse(
