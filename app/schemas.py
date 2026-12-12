@@ -1,0 +1,53 @@
+from datetime import datetime, timezone
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class WalletTrackResponse(BaseModel):
+    address: str
+    is_active: bool
+    created_at: datetime
+    last_synced_at: datetime | None
+
+
+class TransactionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    tx_hash: str
+    block_timestamp: datetime
+    from_address: str | None
+    to_address: str | None
+    amount: str | None
+
+
+class TransactionListResponse(BaseModel):
+    address: str
+    total: int
+    limit: int
+    offset: int
+    from_date: datetime | None
+    to_date: datetime | None
+    transactions: list[TransactionResponse]
+
+
+class SyncRequest(BaseModel):
+    from_date: datetime | None = None
+    to_date: datetime | None = None
+    page_size: int = Field(default=100, ge=1, le=100)
+
+    @field_validator("from_date", "to_date")
+    @classmethod
+    def normalize_datetime(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("datetime must include a timezone, for example Z or +00:00")
+        return value.astimezone(timezone.utc)
+
+
+class SyncResponse(BaseModel):
+    address: str
+    fetched: int
+    inserted: int
+    from_date: datetime
+    to_date: datetime
