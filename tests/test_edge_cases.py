@@ -6,6 +6,13 @@ client = TestClient(app)
 ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 
 
+def test_rejects_address_with_invalid_base58check_checksum() -> None:
+    response = client.get(
+        "/api/v1/wallets/T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwXb/transactions"
+    )
+    assert response.status_code == 422
+
+
 def test_sync_rejects_timezone_naive_datetimes() -> None:
     response = client.post(
         f"/api/v1/wallets/{ADDRESS}/sync",
