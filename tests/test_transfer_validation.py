@@ -316,7 +316,10 @@ async def test_sync_source_rejects_capped_total_without_range_total() -> None:
 @pytest.mark.asyncio
 async def test_sync_source_requires_both_pagination_totals() -> None:
     fetcher = AsyncMock(return_value={"data": [], "total": 0})
-    with SessionLocal() as session, pytest.raises(ValueError, match="incomplete trx_trc10 pagination"):
+    with (
+        SessionLocal() as session,
+        pytest.raises(ValueError, match="incomplete trx_trc10 pagination"),
+    ):
         await _sync_source(
             session,
             ADDRESS,
@@ -335,7 +338,10 @@ async def test_sync_source_rejects_malformed_records() -> None:
     fetcher = AsyncMock(
         return_value={"data": [None], "total": 1, "rangeTotal": 1}
     )
-    with SessionLocal() as session, pytest.raises(ValueError, match="malformed trx_trc10 record"):
+    with (
+        SessionLocal() as session,
+        pytest.raises(ValueError, match="malformed trx_trc10 record"),
+    ):
         await _sync_source(
             session,
             ADDRESS,
