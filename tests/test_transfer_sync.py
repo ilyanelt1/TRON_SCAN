@@ -81,6 +81,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "call_value": 750_000,
                         "token_list": {
                             "token_id": "_",
+                            "call_value": 750_000,
                             "tokenInfo": {
                                 "tokenAbbr": "trx",
                                 "tokenName": "trx",
@@ -88,6 +89,28 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                                 "tokenType": "trc10",
                             },
                         },
+                        "valueInfoList": [
+                            {
+                                "callValue": 750_000,
+                                "tokenInfo": {
+                                    "tokenId": "_",
+                                    "tokenAbbr": "trx",
+                                    "tokenName": "trx",
+                                    "tokenDecimal": 6,
+                                    "tokenType": "trc10",
+                                },
+                            },
+                            {
+                                "callValue": 1200,
+                                "tokenInfo": {
+                                    "tokenId": "1002000",
+                                    "tokenAbbr": "FOO",
+                                    "tokenName": "Foo Token",
+                                    "tokenDecimal": 0,
+                                    "tokenType": "trc10",
+                                },
+                            },
+                        ],
                     }
                 ],
             },
@@ -110,15 +133,23 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
             transfers = list(session.query(WalletTransfer).all())
             wallet = session.get(Wallet, ADDRESS)
 
-    assert fetched == 3
-    assert inserted == 3
-    assert len(transfers) == 3
-    assert {transfer.asset_type for transfer in transfers} == {"trx", "trc20"}
+    assert fetched == 4
+    assert inserted == 4
+    assert len(transfers) == 4
+    assert {transfer.asset_type for transfer in transfers} == {"trx", "trc10", "trc20"}
     native_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trx")
     assert native_transfer.decimals == 6
     assert native_transfer.token_symbol == "TRX"
     assert native_transfer.token_name == "TRON"
     assert native_transfer.token_id == "_"
+    internal_trc10 = next(
+        transfer
+        for transfer in transfers
+        if transfer.source == "internal" and transfer.asset_type == "trc10"
+    )
+    assert internal_trc10.amount_raw == "1200"
+    assert internal_trc10.token_id == "1002000"
+    assert internal_trc10.contract_address is None
     assert wallet is not None
     assert wallet.transfers_synced_at is not None
     assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
