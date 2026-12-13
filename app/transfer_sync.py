@@ -1,0 +1,302 @@
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from hashlib import sha256
+from math import isfinite
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.repository import mark_transfers_synced, save_transfers, track_wallet
+from app.tronscan import TronScanClient
+
+PROVIDER_MAX_OFFSET = 10_000
+TransferFetcher = Callable[[str, int, int, int, int], Awaitable[dict[str, Any]]]
+
+
+def _required_string(record: dict[str, Any], key: str, index: int) -> str:
+    value = record.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"TronScan transfer at index {index} has no valid {key}")
+    return value
+
+
+def _timestamp(record: dict[str, Any], key: str, index: int) -> datetime:
+    value = record.get(key)
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not isfinite(value)
+        or value <= 0
+    ):
+        raise ValueError(f"TronScan transfer at index {index} has no valid {key}")
+    try:
+        return datetime.fromtimestamp(value / 1000, tz=UTC)
+    except (OverflowError, OSError, ValueError) as exc:
+        raise ValueError(f"TronScan transfer at index {index} has an invalid {key}") from exc
+
+
+def _nested_dict(record: dict[str, Any], key: str) -> dict[str, Any]:
+    value = record.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def _optional_string(record: dict[str, Any], key: str) -> str | None:
+    value = record.get(key)
+    return str(value) if value is not None else None
+
+
+def _optional_int(record: dict[str, Any], key: str) -> int | None:
+    value = record.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _event_key(
+    source: str,
+    tx_hash: str,
+    unique_id: str | None,
+    timestamp: datetime,
+    from_address: str | None,
+    to_address: str | None,
+    asset_type: str,
+    amount_raw: str | None,
+    absolute_index: int,
+) -> str:
+    identity = unique_id or "|".join(
+        (
+            tx_hash,
+            timestamp.isoformat(),
+            from_address or "",
+            to_address or "",
+            asset_type,
+            amount_raw or "",
+            str(absolute_index),
+        )
+    )
+    return sha256(f"{source}|{identity}".encode()).hexdigest()
+
+
+def _normalize_transfer(
+    source: str,
+    record: dict[str, Any],
+    index: int,
+    absolute_index: int,
+) -> dict[str, object]:
+    if source == "trx_trc10":
+        tx_hash = _required_string(record, "transactionHash", index)
+        timestamp = _timestamp(record, "timestamp", index)
+        from_address = _optional_string(record, "transferFromAddress")
+        to_address = _optional_string(record, "transferToAddress")
+        token_info = _nested_dict(record, "tokenInfo")
+        token_type = _optional_string(token_info, "tokenType")
+        token_name = _optional_string(token_info, "tokenName") or _optional_string(
+            record, "tokenName"
+        )
+        asset_type = "trx" if token_name == "_" or token_type == "trx" else "trc10"
+        amount_raw = _optional_string(record, "amount")
+        contract_address = None
+        token_id = _optional_string(token_info, "tokenId")
+        token_symbol = _optional_string(token_info, "tokenAbbr")
+        unique_id = _optional_string(record, "id")
+        decimals = _optional_int(token_info, "tokenDecimal")
+    elif source == "trc20_trc721":
+        tx_hash = _required_string(record, "transaction_id", index)
+        timestamp = _timestamp(record, "block_ts", index)
+        from_address = _required_string(record, "from_address", index)
+        to_address = _required_string(record, "to_address", index)
+        token_info = _nested_dict(record, "tokenInfo")
+        token_type = (
+            _optional_string(record, "contract_type")
+            or _optional_string(record, "tokenType2")
+            or _optional_string(token_info, "tokenType")
+            or "trc20"
+        ).lower()
+        asset_type = "trc721" if token_type == "trc721" else "trc20"
+        amount_raw = _optional_string(record, "quant")
+        contract_address = _optional_string(record, "contract_address")
+        token_id = amount_raw if asset_type == "trc721" else contract_address
+        token_symbol = _optional_string(token_info, "tokenAbbr")
+        token_name = _optional_string(token_info, "tokenName") or _optional_string(
+            record, "name"
+        )
+        unique_id = _optional_string(record, "id")
+        decimals = _optional_int(token_info, "tokenDecimal")
+    else:
+        tx_hash = _required_string(record, "hash", index)
+        timestamp = _timestamp(record, "timestamp", index)
+        from_address = _required_string(record, "from", index)
+        to_address = _required_string(record, "to", index)
+        token_list = _nested_dict(record, "token_list")
+        token_info = _nested_dict(token_list, "tokenInfo")
+        token_id = _optional_string(record, "token_id") or _optional_string(
+            token_list, "token_id"
+        )
+        token_type = _optional_string(token_info, "tokenType") or "trc10"
+        asset_type = "trx" if token_id == "_" else token_type.lower()
+        amount_value = record.get("call_value")
+        amount_raw = str(amount_value) if amount_value is not None else None
+        contract_address = token_id if token_id and token_id != "_" else None
+        token_symbol = _optional_string(token_info, "tokenAbbr")
+        token_name = _optional_string(token_info, "tokenName")
+        unique_id = _optional_string(record, "internal_hash")
+        decimals = _optional_int(token_info, "tokenDecimal")
+
+    event_key = _event_key(
+        source,
+        tx_hash,
+        unique_id,
+        timestamp,
+        from_address,
+        to_address,
+        asset_type,
+        amount_raw,
+        absolute_index,
+    )
+    return {
+        "source": source,
+        "asset_type": asset_type,
+        "event_key": event_key,
+        "tx_hash": tx_hash,
+        "block_timestamp": timestamp,
+        "from_address": from_address,
+        "to_address": to_address,
+        "contract_address": contract_address,
+        "token_id": token_id,
+        "token_symbol": token_symbol,
+        "token_name": token_name,
+        "decimals": decimals,
+        "amount_raw": amount_raw,
+        "raw_data": record,
+    }
+
+
+async def _sync_source(
+    session: Session,
+    client: TronScanClient,
+    address: str,
+    start_timestamp: int,
+    end_timestamp: int,
+    page_size: int,
+    max_pages: int,
+    source: str,
+    fetcher: TransferFetcher,
+    records_key: str,
+) -> tuple[int, int]:
+    fetched = 0
+    inserted = 0
+    offset = 0
+    page_limit = min(max_pages, (PROVIDER_MAX_OFFSET + page_size - 1) // page_size)
+
+    for _ in range(page_limit):
+        page = await fetcher(
+            address,
+            page_size,
+            offset,
+            start_timestamp,
+            end_timestamp,
+        )
+        records = page.get(records_key, [])
+        if not isinstance(records, list):
+            raise ValueError(f"TronScan returned an invalid {source} page")
+
+        range_total = page.get("rangeTotal")
+        total = page.get("total")
+        if range_total is not None and (
+            isinstance(range_total, bool)
+            or not isinstance(range_total, int)
+            or range_total < 0
+        ):
+            raise ValueError(f"TronScan returned invalid {source} rangeTotal")
+        if total is not None and (
+            isinstance(total, bool) or not isinstance(total, int) or total < 0
+        ):
+            raise ValueError(f"TronScan returned invalid {source} total")
+        reported_total = range_total if range_total is not None else total
+
+        if range_total is not None and range_total > PROVIDER_MAX_OFFSET:
+            raise RuntimeError(
+                f"{source} results exceed the 10,000-record provider window; "
+                "split the requested time range"
+            )
+        if range_total is None and total == PROVIDER_MAX_OFFSET:
+            raise RuntimeError(
+                f"{source} total reached the 10,000-record cap; "
+                "split the requested time range to verify completeness"
+            )
+
+        normalized: list[dict[str, object]] = []
+        for index, item in enumerate(records):
+            if not isinstance(item, dict):
+                raise ValueError(f"TronScan returned a malformed {source} record")
+            normalized.append(
+                _normalize_transfer(source, item, index, offset + index)
+            )
+
+        fetched += len(normalized)
+        inserted += save_transfers(session, address, normalized)
+        next_offset = offset + len(normalized)
+
+        if len(normalized) < page_size:
+            if isinstance(reported_total, int) and next_offset < reported_total:
+                raise RuntimeError(f"TronScan returned an incomplete {source} page")
+            break
+        if isinstance(reported_total, int) and next_offset >= reported_total:
+            break
+        if next_offset >= PROVIDER_MAX_OFFSET:
+            raise RuntimeError(
+                f"{source} pagination reached the 10,000-record provider offset limit"
+            )
+        offset = next_offset
+    else:
+        raise RuntimeError(f"{source} synchronization page limit reached")
+
+    return fetched, inserted
+
+
+async def sync_wallet_transfers(
+    session: Session,
+    client: TronScanClient,
+    settings: Settings,
+    address: str,
+    from_date: datetime,
+    to_date: datetime,
+    page_size: int,
+) -> tuple[int, int]:
+    if from_date.tzinfo is None or to_date.tzinfo is None:
+        raise ValueError("sync date range must be timezone-aware")
+    if from_date > to_date:
+        raise ValueError("from_date must not be later than to_date")
+    if page_size < 1 or page_size > settings.max_page_size:
+        raise ValueError("page_size is outside the configured bounds")
+
+    track_wallet(session, address)
+    start_timestamp = int(from_date.timestamp() * 1000)
+    end_timestamp = int(to_date.timestamp() * 1000)
+    sources: list[tuple[str, TransferFetcher, str]] = [
+        ("trx_trc10", client.get_transfers, "data"),
+        ("trc20_trc721", client.get_token_transfers, "token_transfers"),
+        ("internal", client.get_internal_transactions, "data"),
+    ]
+
+    fetched = 0
+    inserted = 0
+    for source, fetcher, records_key in sources:
+        source_fetched, source_inserted = await _sync_source(
+            session,
+            client,
+            address,
+            start_timestamp,
+            end_timestamp,
+            page_size,
+            settings.max_sync_pages,
+            source,
+            fetcher,
+            records_key,
+        )
+        fetched += source_fetched
+        inserted += source_inserted
+
+    mark_transfers_synced(session, address, to_date)
+    return fetched, inserted
