@@ -289,3 +289,94 @@ async def test_non_object_transaction_does_not_advance_checkpoint() -> None:
             wallet = session.get(Wallet, ADDRESS)
             assert wallet is not None
             assert wallet.last_synced_at is None
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction")
+    route.side_effect = [
+        httpx.Response(
+            200,
+            json={
+                "total": 4,
+                "rangeTotal": 4,
+                "data": [
+                    {
+                        "hash": "confirmed-one",
+                        "timestamp": 1791547200000,
+                        "confirmed": True,
+                        "revert": False,
+                        "contractRet": "SUCCESS",
+                        "result": "SUCCESS",
+                    },
+                    {
+                        "hash": "unconfirmed",
+                        "timestamp": 1791547201000,
+                        "confirmed": False,
+                        "revert": False,
+                        "contractRet": "SUCCESS",
+                    },
+                ],
+            },
+        ),
+        httpx.Response(
+            200,
+            json={
+                "total": 4,
+                "rangeTotal": 4,
+                "data": [
+                    {
+                        "hash": "reverted",
+                        "timestamp": 1791547202000,
+                        "confirmed": True,
+                        "revert": True,
+                        "contractRet": "REVERT",
+                    },
+                    {
+                        "hash": "confirmed-two",
+                        "timestamp": 1791547203000,
+                        "confirmed": True,
+                        "revert": False,
+                        "contractRet": "SUCCESS",
+                        "result": "SUCCESS",
+                    },
+                ],
+            },
+        ),
+    ]
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            fetched, inserted = await sync_wallet(
+                session,
+                TronScanClient(Settings(), http_client),
+                Settings(),
+                ADDRESS,
+                start,
+                end,
+                2,
+            )
+            wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at is not None
+
+    assert fetched == 2
+    assert inserted == 2
+    assert route.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_sync_wallet_rejects_future_range() -> None:
+    now = datetime.now(UTC)
+    with SessionLocal() as session, pytest.raises(ValueError, match="future"):
+        await sync_wallet(
+            session,
+            TronScanClient(Settings()),
+            Settings(),
+            ADDRESS,
+            now - timedelta(minutes=1),
+            now + timedelta(minutes=1),
+            10,
+        )

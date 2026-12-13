@@ -1,0 +1,107 @@
+from datetime import UTC, datetime, timedelta
+
+from app.database import SessionLocal
+from app.main import app
+from app.repository import save_transfers, track_wallet
+from fastapi.testclient import TestClient
+
+ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
+INCOMING_ADDRESS = "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8"
+OUTGOING_ADDRESS = "TAUNrn5aH3L7u9W7aT7h8z9x9v6y5w4x3"
+
+
+def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
+    start = datetime(2026, 12, 10, tzinfo=UTC)
+    end = start + timedelta(days=1)
+    with SessionLocal() as session:
+        track_wallet(session, ADDRESS)
+        save_transfers(
+            session,
+            ADDRESS,
+            [
+                {
+                    "source": "trc20_trc721",
+                    "asset_type": "trc20",
+                    "event_key": "incoming-usdt",
+                    "tx_hash": "1" * 64,
+                    "block_timestamp": start + timedelta(hours=1),
+                    "from_address": INCOMING_ADDRESS,
+                    "to_address": ADDRESS,
+                    "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                    "token_id": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                    "token_symbol": "USDT",
+                    "token_name": "Tether USD",
+                    "decimals": 6,
+                    "amount_raw": "2500000",
+                    "raw_data": {},
+                },
+                {
+                    "source": "trc20_trc721",
+                    "asset_type": "trc20",
+                    "event_key": "outgoing-usdt",
+                    "tx_hash": "2" * 64,
+                    "block_timestamp": start + timedelta(hours=2),
+                    "from_address": ADDRESS,
+                    "to_address": OUTGOING_ADDRESS,
+                    "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                    "token_id": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                    "token_symbol": "USDT",
+                    "token_name": "Tether USD",
+                    "decimals": 6,
+                    "amount_raw": "500000",
+                    "raw_data": {},
+                },
+                {
+                    "source": "trx_trc10",
+                    "asset_type": "trx",
+                    "event_key": "self-trx",
+                    "tx_hash": "3" * 64,
+                    "block_timestamp": start + timedelta(hours=3),
+                    "from_address": ADDRESS,
+                    "to_address": ADDRESS,
+                    "contract_address": None,
+                    "token_id": "_",
+                    "token_symbol": "TRX",
+                    "token_name": "TRON",
+                    "decimals": 6,
+                    "amount_raw": "1000",
+                    "raw_data": {},
+                },
+            ],
+        )
+
+    client = TestClient(app)
+    response = client.get(
+        f"/api/v1/wallets/{ADDRESS}/analytics",
+        params={"from_date": start.isoformat(), "to_date": end.isoformat()},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total_events"] == 3
+    assert payload["incoming_events"] == 1
+    assert payload["outgoing_events"] == 1
+    assert payload["self_transfer_events"] == 1
+    assert payload["unique_counterparties"] == 2
+
+    usdt = next(asset for asset in payload["assets"] if asset["asset_type"] == "trc20")
+    assert usdt["incoming_amount_raw"] == "2500000"
+    assert usdt["outgoing_amount_raw"] == "500000"
+    assert usdt["amounts_complete"] is True
+
+
+def test_wallet_analytics_rejects_future_date() -> None:
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    client = TestClient(app)
+    response = client.get(
+        f"/api/v1/wallets/{ADDRESS}/analytics",
+        params={"to_date": future},
+    )
+    assert response.status_code == 422
+
+
+def test_dashboard_page_is_served() -> None:
+    response = TestClient(app).get("/dashboard")
+    assert response.status_code == 200
+    assert "TRON_SCAN" in response.text
+    assert 'id="address"' in response.text
