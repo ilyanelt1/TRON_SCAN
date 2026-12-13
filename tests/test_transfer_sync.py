@@ -33,13 +33,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "transferToAddress": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
                         "amount": 1_500_000,
                         "tokenName": "_",
-                        "tokenInfo": {
-                            "tokenId": "_",
-                            "tokenAbbr": "trx",
-                            "tokenName": "trx",
-                            "tokenDecimal": 6,
-                            "tokenType": "trc10",
-                        },
+                        "tokenInfo": {},
                     }
                 ],
             },
@@ -120,6 +114,11 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     assert inserted == 3
     assert len(transfers) == 3
     assert {transfer.asset_type for transfer in transfers} == {"trx", "trc20"}
+    native_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trx")
+    assert native_transfer.decimals == 6
+    assert native_transfer.token_symbol == "TRX"
+    assert native_transfer.token_name == "TRON"
+    assert native_transfer.token_id == "_"
     assert wallet is not None
     assert wallet.transfers_synced_at is not None
     assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
@@ -136,7 +135,6 @@ async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
                 "rangeTotal": 1,
                 "Data": [
                     {
-                        "id": "transfer-1",
                         "transactionHash": TX_HASH,
                         "timestamp": 1791547200000,
                         "transferFromAddress": ADDRESS,
