@@ -291,7 +291,6 @@ async def test_non_object_transaction_does_not_advance_checkpoint() -> None:
             assert wallet.last_synced_at is None
 
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
