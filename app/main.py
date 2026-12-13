@@ -68,11 +68,7 @@ def wallet_analytics(
     if to_date is not None and to_date.tzinfo is None:
         raise HTTPException(status_code=422, detail="to_date must include a timezone")
 
-    start = (
-        from_date.astimezone(UTC)
-        if from_date is not None
-        else now - timedelta(days=30)
-    )
+    start = from_date.astimezone(UTC) if from_date is not None else now - timedelta(days=30)
     end = to_date.astimezone(UTC) if to_date is not None else now
     if start > end:
         raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
