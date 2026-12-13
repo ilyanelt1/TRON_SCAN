@@ -1,7 +1,7 @@
+import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from hashlib import sha256
-import json
 from math import isfinite
 from typing import Any
 
@@ -201,7 +201,11 @@ def _normalize_transfer(
             raise ValueError(
                 f"TronScan transfer at index {index} has inconsistent token contract IDs"
             )
-        token_id = None if asset_type == ASSET_TRC721 else token_contract_id
+        token_id = (
+            _optional_string(record, "token_id")
+            if asset_type == ASSET_TRC721
+            else token_contract_id
+        )
         token_symbol = _required_string(token_info, "tokenAbbr", index)
         token_name = _required_string(token_info, "tokenName", index)
         unique_id = _optional_string(record, "id")
