@@ -54,7 +54,7 @@ def _validate_records(records: list[Any]) -> list[dict[str, object]]:
             continue
         if contract_result is not None and contract_result != "SUCCESS":
             continue
-        if result is not None and result not in {"SUCCESS", "success"}:
+        if isinstance(result, str) and result.upper() != "SUCCESS":
             continue
         normalized.append(record)
     return normalized
