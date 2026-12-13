@@ -28,7 +28,8 @@ async def test_get_transfers_uses_trx_trc10_endpoint_and_api_key() -> None:
     request = route.calls[0].request
     assert request.headers["TRON-PRO-API-KEY"] == "server-secret"
     assert request.url.params["address"] == ADDRESS
-    assert request.url.params["count"] == "true"
+    assert request.url.params["start_timestamp"] == "1800000000000"
+    assert request.url.params["end_timestamp"] == "1800086400000"
 
 
 @pytest.mark.asyncio
@@ -51,14 +52,14 @@ async def test_get_token_transfers_uses_related_address_filter() -> None:
 @respx.mock
 async def test_get_internal_transactions_accepts_data_response() -> None:
     respx.get(f"{BASE_URL}/api/internal-transaction").mock(
-        return_value=httpx.Response(200, json={"Data": [{"hash": TX_HASH}]})
+        return_value=httpx.Response(200, json={"data": [{"hash": TX_HASH}]})
     )
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         payload = await TronScanClient(Settings(), http_client).get_internal_transactions(
             ADDRESS, 20, 0, 1_800_000_000_000, 1_800_086_400_000
         )
 
-    assert payload["Data"] == [{"hash": TX_HASH}]
+    assert payload["data"] == [{"hash": TX_HASH}]
 
 
 @pytest.mark.asyncio
