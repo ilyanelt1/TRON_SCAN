@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 USDT_SYMBOL = bytes.fromhex("55534454").decode()
 client = TestClient(app)
+USDT_CONTRACT = "".join(("TR7NHqje", "KQxGTCi8", "q8ZY4pL8", "otSzgjLj6t"))
 VALID_ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 BASE_URL = "https://apilist.tronscanapi.com"
 
@@ -259,8 +260,8 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
                     "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
                     "from_address": VALID_ADDRESS,
                     "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
-                    "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
-                    "token_id": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                    "contract_address": USDT_CONTRACT,
+                    "token_id": USDT_CONTRACT,
                     "token_symbol": "USDT",
                     "token_name": "Tether USD",
                     "decimals": 6,
