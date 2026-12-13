@@ -17,6 +17,21 @@ VALID_ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 BASE_URL = "https://apilist.tronscanapi.com"
 
 
+def mock_empty_transfer_endpoints() -> None:
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 0, "rangeTotal": 0})
+    )
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"token_transfers": [], "total": 0, "rangeTotal": 0},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 0, "rangeTotal": 0})
+    )
+
+
 def test_rejects_invalid_wallet_address() -> None:
     response = client.get("/api/v1/wallets/not-an-address/transactions")
     assert response.status_code == 422
@@ -98,6 +113,7 @@ def test_sync_endpoint_saves_transactions_for_requested_time_window() -> None:
             },
         )
     )
+    mock_empty_transfer_endpoints()
     response = client.post(
         f"/api/v1/wallets/{VALID_ADDRESS}/sync",
         json={"from_date": "2026-10-09T12:00:00Z", "to_date": "2026-10-09T13:00:00Z"},
@@ -120,6 +136,7 @@ def test_sync_is_idempotent_for_duplicate_transaction_hash() -> None:
         )
     )
     payload = {"from_date": "2026-10-09T12:00:00Z", "to_date": "2026-10-09T13:00:00Z"}
+    mock_empty_transfer_endpoints()
     first = client.post(f"/api/v1/wallets/{VALID_ADDRESS}/sync", json=payload)
     second = client.post(f"/api/v1/wallets/{VALID_ADDRESS}/sync", json=payload)
     assert first.json()["inserted"] == 1
