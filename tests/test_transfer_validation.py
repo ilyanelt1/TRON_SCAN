@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -416,7 +416,7 @@ async def test_sync_wallet_transfers_rejects_invalid_arguments() -> None:
             Settings(),
             ADDRESS,
             now,
-            now - (now - now.replace(microsecond=0)) - (now - now.replace(microsecond=0)),
+            now - timedelta(seconds=1),
             10,
         )
     with SessionLocal() as session, pytest.raises(ValueError, match="page_size"):
