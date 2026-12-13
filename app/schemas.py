@@ -90,7 +90,6 @@ class TransferListResponse(BaseModel):
     transfers: list[TransferResponse]
 
 
-
 class AssetAnalyticsResponse(BaseModel):
     asset_type: str
     contract_address: str | None
