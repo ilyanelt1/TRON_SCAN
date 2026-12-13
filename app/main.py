@@ -198,7 +198,6 @@ async def transaction_details(
     return TransactionDetailResponse(tx_hash=tx_hash, details=details)
 
 
-
 @app.get(
     "/api/v1/wallets/{address}/transfers",
     response_model=TransferListResponse,
