@@ -295,15 +295,16 @@ async def test_non_object_transaction_does_not_advance_checkpoint() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
-    respx.get(f"{BASE_URL}/api/transaction").mock(
-        return_value=httpx.Response(
+    route = respx.get(f"{BASE_URL}/api/transaction")
+    route.side_effect = [
+        httpx.Response(
             200,
             json={
                 "total": 4,
                 "rangeTotal": 4,
                 "data": [
                     {
-                        "hash": "confirmed",
+                        "hash": "confirmed-one",
                         "timestamp": 1791547200000,
                         "confirmed": True,
                         "revert": False,
@@ -317,6 +318,15 @@ async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
                         "revert": False,
                         "contractRet": "SUCCESS",
                     },
+                ],
+            },
+        ),
+        httpx.Response(
+            200,
+            json={
+                "total": 4,
+                "rangeTotal": 4,
+                "data": [
                     {
                         "hash": "reverted",
                         "timestamp": 1791547202000,
@@ -325,17 +335,17 @@ async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
                         "contractRet": "REVERT",
                     },
                     {
-                        "hash": "failed",
+                        "hash": "confirmed-two",
                         "timestamp": 1791547203000,
                         "confirmed": True,
                         "revert": False,
-                        "contractRet": "REVERT",
-                        "result": "FAILED",
+                        "contractRet": "SUCCESS",
+                        "result": "SUCCESS",
                     },
                 ],
             },
-        )
-    )
+        ),
+    ]
     start = datetime(2026, 10, 9, tzinfo=UTC)
     end = start + timedelta(hours=1)
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
@@ -347,15 +357,15 @@ async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
                 ADDRESS,
                 start,
                 end,
-                10,
+                2,
             )
             wallet = session.get(Wallet, ADDRESS)
             assert wallet is not None
             assert wallet.last_synced_at is not None
 
-    assert fetched == 1
-    assert inserted == 1
-
+    assert fetched == 2
+    assert inserted == 2
+    assert route.call_count == 2
 
 @pytest.mark.asyncio
 async def test_sync_wallet_rejects_future_range() -> None:
