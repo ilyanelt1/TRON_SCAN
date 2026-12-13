@@ -129,6 +129,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "contract_address": "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj",
                         "quant": "1",
                         "contract_type": "trc721",
+                        "token_id": "965650",
                         "event_type": "Transfer",
                         "finalResult": "SUCCESS",
                         "contractRet": "SUCCESS",
@@ -234,7 +235,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     nft_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trc721")
     assert nft_transfer.amount_raw == "1"
     assert nft_transfer.decimals == 0
-    assert nft_transfer.token_id is None
+    assert nft_transfer.token_id == "965650"
     assert nft_transfer.contract_address == "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj"
     assert wallet is not None
     assert wallet.transfers_synced_at is not None
@@ -324,3 +325,104 @@ async def test_transfer_sync_does_not_advance_checkpoint_on_capped_total() -> No
 
     assert wallet is not None
     assert wallet.transfers_synced_at is None
+
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_transfer_sync_keeps_identical_events_as_distinct_rows() -> None:
+    record = {
+        "transactionHash": TX_HASH,
+        "timestamp": 1791547200000,
+        "transferFromAddress": ADDRESS,
+        "transferToAddress": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+        "amount": 10,
+        "tokenName": "_",
+        "contractRet": "SUCCESS",
+        "revert": False,
+        "tokenInfo": {
+            "tokenId": "_",
+            "tokenAbbr": "TRX",
+            "tokenName": "TRON",
+            "tokenDecimal": 6,
+            "tokenType": "trc10",
+        },
+    }
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 2, "rangeTotal": 2, "data": [record, record]},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 0, "rangeTotal": 0, "token_transfers": []},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(200, json={"total": 0, "rangeTotal": 0, "data": []})
+    )
+
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            client = TronScanClient(Settings(), http_client)
+            first = await sync_wallet_transfers(
+                session, client, Settings(), ADDRESS, start, end, 10
+            )
+            second = await sync_wallet_transfers(
+                session, client, Settings(), ADDRESS, start, end, 10
+            )
+            count = session.query(WalletTransfer).count()
+
+    assert first == (2, 2)
+    assert second == (2, 0)
+    assert count == 2
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_transfer_sync_skips_unconfirmed_internal_records() -> None:
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 0, "rangeTotal": 0, "data": []},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 0, "rangeTotal": 0, "token_transfers": []},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 1,
+                "rangeTotal": 1,
+                "data": [{"confirmed": False, "rejected": False, "result": "SUCCESS"}],
+            },
+        )
+    )
+
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            fetched, inserted = await sync_wallet_transfers(
+                session,
+                TronScanClient(Settings(), http_client),
+                Settings(),
+                ADDRESS,
+                start,
+                end,
+                10,
+            )
+            count = session.query(WalletTransfer).count()
+
+    assert fetched == 0
+    assert inserted == 0
+    assert count == 0
