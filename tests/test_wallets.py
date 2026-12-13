@@ -7,7 +7,7 @@ from app.config import Settings
 from app.database import SessionLocal
 from app.main import app
 from app.models import Wallet
-from app.repository import save_transactions
+from app.repository import save_transactions, save_transfers
 from app.sync import default_sync_window
 from app.tronscan import TronScanClient, TronScanError
 from fastapi.testclient import TestClient
@@ -223,3 +223,57 @@ def test_transaction_details_are_fetched_and_cached() -> None:
     assert first.json()["details"]["confirmed"] is True
     assert second.json() == first.json()
     assert route.call_count == 1
+
+
+
+def test_lists_saved_transfers_with_asset_filter() -> None:
+    with SessionLocal() as session:
+        session.add(Wallet(address=VALID_ADDRESS))
+        session.commit()
+        save_transfers(
+            session,
+            VALID_ADDRESS,
+            [
+                {
+                    "source": "trx_trc10",
+                    "asset_type": "trx",
+                    "event_key": "trx-event",
+                    "tx_hash": "a" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": VALID_ADDRESS,
+                    "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "contract_address": None,
+                    "token_id": "_",
+                    "token_symbol": "TRX",
+                    "token_name": "TRON",
+                    "decimals": 6,
+                    "amount_raw": "1000000",
+                    "raw_data": {"amount": 1_000_000},
+                },
+                {
+                    "source": "trc20_trc721",
+                    "asset_type": "trc20",
+                    "event_key": "usdt-event",
+                    "tx_hash": "b" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": VALID_ADDRESS,
+                    "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                    "token_id": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                    "token_symbol": "USDT",
+                    "token_name": "Tether USD",
+                    "decimals": 6,
+                    "amount_raw": "5000000",
+                    "raw_data": {"quant": "5000000"},
+                },
+            ],
+        )
+
+    response = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"asset_type": "trc20"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert response.json()["transfers"][0]["token_symbol"] == "USDT"
