@@ -174,7 +174,6 @@ def _normalize_transfer(
 
 async def _sync_source(
     session: Session,
-    client: TronScanClient,
     address: str,
     start_timestamp: int,
     end_timestamp: int,
@@ -285,7 +284,6 @@ async def sync_wallet_transfers(
     for source, fetcher, records_key in sources:
         source_fetched, source_inserted = await _sync_source(
             session,
-            client,
             address,
             start_timestamp,
             end_timestamp,
