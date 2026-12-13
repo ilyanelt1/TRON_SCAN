@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.analytics import build_wallet_analytics
 from app.config import get_settings
 from app.database import get_db
 from app.repository import (
@@ -13,6 +14,7 @@ from app.repository import (
     list_wallets,
     query_transactions,
     query_transfers,
+    query_transfers_for_analytics,
     save_transaction_details,
     track_wallet,
 )
@@ -20,6 +22,7 @@ from app.schemas import (
     SyncRequest,
     SyncResponse,
     TransactionDetailResponse,
+    WalletAnalyticsResponse,
     TransactionListResponse,
     TransactionResponse,
     TransferListResponse,
@@ -162,6 +165,40 @@ async def synchronize_wallet(
         transfer_inserted=transfer_inserted,
         from_date=start,
         to_date=end,
+    )
+
+
+@app.get(
+    "/api/v1/wallets/{address}/analytics",
+    response_model=WalletAnalyticsResponse,
+    tags=["analytics"],
+)
+def wallet_analytics(
+    address: WalletAddress,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+    counterparty_limit: Annotated[int, Query(ge=1, le=50)] = 10,
+    session: Session = Depends(get_db),
+) -> WalletAnalyticsResponse:
+    if from_date is not None and from_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="from_date must include a timezone")
+    if to_date is not None and to_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="to_date must include a timezone")
+    if from_date is not None:
+        from_date = from_date.astimezone(UTC)
+    if to_date is not None:
+        to_date = to_date.astimezone(UTC)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    validate_tron_address(address)
+    transfers = query_transfers_for_analytics(session, address, from_date, to_date)
+    return build_wallet_analytics(
+        address,
+        transfers,
+        from_date,
+        to_date,
+        counterparty_limit,
     )
 
 
