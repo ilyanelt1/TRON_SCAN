@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.repository import mark_transfers_synced, save_transfers, track_wallet
+from app.status import is_confirmed_successful
 from app.tronscan import TronScanClient
 
 PROVIDER_MAX_OFFSET = 10_000
@@ -163,7 +164,17 @@ def _normalize_transfer(
             raise ValueError(
                 f"TronScan transfer at index {index} has inconsistent token contract IDs"
             )
-        token_id = None if asset_type == ASSET_TRC721 else token_contract_id
+        if asset_type == ASSET_TRC721:
+            raw_nft_token_id = record.get("token_id")
+            token_id = (
+                str(raw_nft_token_id)
+                if isinstance(raw_nft_token_id, (str, int))
+                and not isinstance(raw_nft_token_id, bool)
+                and str(raw_nft_token_id).strip()
+                else None
+            )
+        else:
+            token_id = token_contract_id
         token_symbol = _required_string(token_info, "tokenAbbr", index)
         token_name = _required_string(token_info, "tokenName", index)
         unique_id = _optional_string(record, "id")
@@ -318,6 +329,7 @@ async def _sync_source(
     fetched = 0
     inserted = 0
     offset = 0
+    event_occurrences: dict[str, int] = {}
     page_limit = min(max_pages, (PROVIDER_MAX_OFFSET + page_size - 1) // page_size)
 
     for _ in range(page_limit):
@@ -361,30 +373,23 @@ async def _sync_source(
         for index, item in enumerate(records):
             if not isinstance(item, dict):
                 raise ValueError(f"TronScan returned a malformed {source} record")
-            if source == "trx_trc10":
-                contract_result = _required_string(item, "contractRet", index)
-                reverted = item.get("revert")
-                if not isinstance(reverted, bool):
-                    raise ValueError(f"TronScan transfer at index {index} has no valid revert flag")
-                if contract_result != "SUCCESS" or reverted:
-                    continue
+            if not is_confirmed_successful(item):
+                continue
             if source == "trc20_trc721":
                 event_type = _required_string(item, "event_type", index)
-                final_result = _required_string(item, "finalResult", index)
-                contract_result = _required_string(item, "contractRet", index)
-                reverted = item.get("revert")
-                if not isinstance(reverted, bool):
-                    raise ValueError(f"TronScan transfer at index {index} has no valid revert flag")
-                if (
-                    event_type != "Transfer"
-                    or final_result != "SUCCESS"
-                    or contract_result != "SUCCESS"
-                    or reverted
-                ):
+                if event_type != "Transfer":
                     continue
             source_records = _expand_internal_record(item) if source == "internal" else [item]
             for source_record in source_records:
-                normalized.append(_normalize_transfer(source, source_record, index))
+                normalized_record = _normalize_transfer(source, source_record, index)
+                base_event_key = str(normalized_record["event_key"])
+                occurrence = event_occurrences.get(base_event_key, 0)
+                event_occurrences[base_event_key] = occurrence + 1
+                if occurrence:
+                    normalized_record["event_key"] = sha256(
+                        f"{base_event_key}|duplicate:{occurrence}".encode()
+                    ).hexdigest()
+                normalized.append(normalized_record)
 
         page_record_count = len(records)
         if isinstance(reported_total, int) and page_record_count > reported_total:
@@ -426,6 +431,8 @@ async def sync_wallet_transfers(
         raise ValueError("from_date must not be later than to_date")
     if page_size < 1 or page_size > settings.max_page_size:
         raise ValueError("page_size is outside the configured bounds")
+    if to_date.astimezone(UTC) > datetime.now(UTC):
+        raise ValueError("to_date must not be in the future")
 
     track_wallet(session, address)
     start_timestamp = int(from_date.timestamp() * 1000)
