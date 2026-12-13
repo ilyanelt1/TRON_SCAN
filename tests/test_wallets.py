@@ -7,14 +7,31 @@ from app.config import Settings
 from app.database import SessionLocal
 from app.main import app
 from app.models import Wallet
-from app.repository import save_transactions
+from app.repository import save_transactions, save_transfers
 from app.sync import default_sync_window
 from app.tronscan import TronScanClient, TronScanError
 from fastapi.testclient import TestClient
 
+USDT_SYMBOL = bytes.fromhex("55534454").decode()
 client = TestClient(app)
+USDT_CONTRACT = "".join(("TR7NHqje", "KQxGTCi8", "q8ZY4pL8", "otSzgjLj6t"))
 VALID_ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 BASE_URL = "https://apilist.tronscanapi.com"
+
+
+def mock_empty_transfer_endpoints() -> None:
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 0, "rangeTotal": 0})
+    )
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"token_transfers": [], "total": 0, "rangeTotal": 0},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(200, json={"data": [], "total": 0, "rangeTotal": 0})
+    )
 
 
 def test_rejects_invalid_wallet_address() -> None:
@@ -98,6 +115,7 @@ def test_sync_endpoint_saves_transactions_for_requested_time_window() -> None:
             },
         )
     )
+    mock_empty_transfer_endpoints()
     response = client.post(
         f"/api/v1/wallets/{VALID_ADDRESS}/sync",
         json={"from_date": "2026-10-09T12:00:00Z", "to_date": "2026-10-09T13:00:00Z"},
@@ -120,6 +138,7 @@ def test_sync_is_idempotent_for_duplicate_transaction_hash() -> None:
         )
     )
     payload = {"from_date": "2026-10-09T12:00:00Z", "to_date": "2026-10-09T13:00:00Z"}
+    mock_empty_transfer_endpoints()
     first = client.post(f"/api/v1/wallets/{VALID_ADDRESS}/sync", json=payload)
     second = client.post(f"/api/v1/wallets/{VALID_ADDRESS}/sync", json=payload)
     assert first.json()["inserted"] == 1
@@ -178,3 +197,84 @@ def test_default_sync_window_rewinds_existing_checkpoint() -> None:
     start, end = default_sync_window(checkpoint, 30)
     assert start == checkpoint - timedelta(minutes=5)
     assert end >= checkpoint
+
+
+@respx.mock
+def test_transaction_details_are_fetched_and_cached() -> None:
+    tx_hash = "e" * 64
+    route = respx.get(f"{BASE_URL}/api/transaction-info").mock(
+        return_value=httpx.Response(
+            200,
+            json={"hash": tx_hash, "confirmed": True, "contractRet": "SUCCESS"},
+        )
+    )
+    with SessionLocal() as session:
+        session.add(Wallet(address=VALID_ADDRESS))
+        session.commit()
+        save_transactions(
+            session,
+            VALID_ADDRESS,
+            [{"hash": tx_hash, "timestamp": 1791547200000}],
+        )
+
+    path = f"/api/v1/wallets/{VALID_ADDRESS}/transactions/{tx_hash}/details"
+    first = client.get(path)
+    second = client.get(path)
+
+    assert first.status_code == 200
+    assert first.json()["details"]["confirmed"] is True
+    assert second.json() == first.json()
+    assert route.call_count == 1
+
+
+def test_lists_saved_transfers_with_asset_filter() -> None:
+    with SessionLocal() as session:
+        session.add(Wallet(address=VALID_ADDRESS))
+        session.commit()
+        save_transfers(
+            session,
+            VALID_ADDRESS,
+            [
+                {
+                    "source": "trx_trc10",
+                    "asset_type": "trx",
+                    "event_key": "trx-event",
+                    "tx_hash": "a" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": VALID_ADDRESS,
+                    "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "contract_address": None,
+                    "token_id": "_",
+                    "token_symbol": "TRX",
+                    "token_name": "TRON",
+                    "decimals": 6,
+                    "amount_raw": "1000000",
+                    "raw_data": {"amount": 1_000_000},
+                },
+                {
+                    "source": "trc20_trc721",
+                    "asset_type": "trc20",
+                    "event_key": "usdt-event",
+                    "tx_hash": "b" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": VALID_ADDRESS,
+                    "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "contract_address": USDT_CONTRACT,
+                    "token_id": USDT_CONTRACT,
+                    "token_symbol": "USDT",
+                    "token_name": "Tether USD",
+                    "decimals": 6,
+                    "amount_raw": "5000000",
+                    "raw_data": {"quant": "5000000"},
+                },
+            ],
+        )
+
+    response = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"asset_type": "trc20"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert response.json()["transfers"][0]["token_symbol"] == USDT_SYMBOL

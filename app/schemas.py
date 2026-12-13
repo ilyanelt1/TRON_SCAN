@@ -51,5 +51,40 @@ class SyncResponse(BaseModel):
     address: str
     fetched: int
     inserted: int
+    transfer_fetched: int
+    transfer_inserted: int
     from_date: datetime
     to_date: datetime
+
+
+class TransactionDetailResponse(BaseModel):
+    tx_hash: str
+    details: dict[str, object]
+
+
+class TransferResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    source: str
+    asset_type: str
+    tx_hash: str
+    block_timestamp: datetime
+    from_address: str | None
+    to_address: str | None
+    contract_address: str | None
+    token_id: str | None
+    token_symbol: str | None
+    token_name: str | None
+    decimals: int | None
+    amount_raw: str | None
+
+
+class TransferListResponse(BaseModel):
+    address: str
+    total: int
+    limit: int
+    offset: int
+    asset_type: str | None
+    from_date: datetime | None
+    to_date: datetime | None
+    transfers: list[TransferResponse]

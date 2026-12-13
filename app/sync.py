@@ -2,11 +2,11 @@ from datetime import UTC, datetime, timedelta
 from math import isfinite
 from typing import Any
 
+from sqlalchemy.orm import Session
+
 from app.config import Settings
 from app.repository import mark_wallet_synced, save_transactions, track_wallet
 from app.tronscan import TronScanClient
-from sqlalchemy.orm import Session
-
 
 PROVIDER_MAX_OFFSET = 10_000
 

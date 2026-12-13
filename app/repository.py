@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from app.models import Wallet, WalletTransaction
+from app.models import Wallet, WalletTransaction, WalletTransfer
 
 
 def track_wallet(session: Session, address: str) -> Wallet:
@@ -102,6 +102,106 @@ def query_transactions(
         select(WalletTransaction)
         .where(*filters)
         .order_by(WalletTransaction.block_timestamp.desc(), WalletTransaction.tx_hash)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(session.scalars(statement)), session.scalar(count_statement) or 0
+
+
+def save_transfers(
+    session: Session,
+    address: str,
+    transfers: list[dict[str, object]],
+) -> int:
+    if session.get(Wallet, address) is None:
+        session.add(Wallet(address=address, is_active=True))
+        session.flush()
+
+    inserted = 0
+    dialect = session.get_bind().dialect.name
+    for transfer in transfers:
+        record = {"wallet_address": address, **transfer}
+        statement: Any
+        if dialect == "postgresql":
+            statement = (
+                pg_insert(WalletTransfer)
+                .values(**record)
+                .on_conflict_do_nothing(index_elements=["wallet_address", "source", "event_key"])
+            )
+        elif dialect == "sqlite":
+            statement = (
+                sqlite_insert(WalletTransfer)
+                .values(**record)
+                .on_conflict_do_nothing(index_elements=["wallet_address", "source", "event_key"])
+            )
+        else:
+            raise RuntimeError(f"unsupported database dialect: {dialect}")
+        result = session.execute(statement)
+        inserted += int(getattr(result, "rowcount", 0) or 0)
+
+    session.commit()
+    return inserted
+
+
+def mark_transfers_synced(
+    session: Session,
+    address: str,
+    synced_through: datetime,
+) -> None:
+    wallet = session.get(Wallet, address)
+    if wallet is None:
+        raise ValueError("wallet must be tracked before updating its transfer checkpoint")
+    wallet.transfers_synced_at = synced_through
+    session.commit()
+
+
+def get_transaction(
+    session: Session,
+    address: str,
+    tx_hash: str,
+) -> WalletTransaction | None:
+    statement = select(WalletTransaction).where(
+        WalletTransaction.wallet_address == address,
+        WalletTransaction.tx_hash == tx_hash,
+    )
+    return session.scalar(statement)
+
+
+def save_transaction_details(
+    session: Session,
+    transaction: WalletTransaction,
+    details: dict[str, object],
+) -> None:
+    transaction.details_data = details
+    session.commit()
+
+
+def query_transfers(
+    session: Session,
+    address: str,
+    limit: int,
+    offset: int,
+    from_date: datetime | None,
+    to_date: datetime | None,
+    asset_type: str | None,
+) -> tuple[list[WalletTransfer], int]:
+    filters = [WalletTransfer.wallet_address == address]
+    if from_date is not None:
+        filters.append(WalletTransfer.block_timestamp >= from_date)
+    if to_date is not None:
+        filters.append(WalletTransfer.block_timestamp <= to_date)
+    if asset_type is not None:
+        filters.append(WalletTransfer.asset_type == asset_type)
+
+    count_statement = select(func.count()).select_from(WalletTransfer).where(*filters)
+    statement = (
+        select(WalletTransfer)
+        .where(*filters)
+        .order_by(
+            WalletTransfer.block_timestamp.desc(),
+            WalletTransfer.tx_hash,
+            WalletTransfer.event_key,
+        )
         .limit(limit)
         .offset(offset)
     )

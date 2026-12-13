@@ -8,15 +8,26 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.repository import list_wallets, query_transactions, track_wallet
+from app.repository import (
+    get_transaction,
+    list_wallets,
+    query_transactions,
+    query_transfers,
+    save_transaction_details,
+    track_wallet,
+)
 from app.schemas import (
     SyncRequest,
     SyncResponse,
+    TransactionDetailResponse,
     TransactionListResponse,
     TransactionResponse,
+    TransferListResponse,
+    TransferResponse,
     WalletTrackResponse,
 )
 from app.sync import sync_wallet
+from app.transfer_sync import sync_wallet_transfers
 from app.tronscan import TronScanClient, TronScanError
 from app.validation import validate_tron_address
 
@@ -27,6 +38,7 @@ app = FastAPI(
 )
 
 WalletAddress = Annotated[str, Path(pattern=r"^T[1-9A-HJ-NP-Za-km-z]{33}$")]
+TransactionHash = Annotated[str, Path(pattern=r"^[a-fA-F0-9]{64}$")]
 
 
 @app.get("/health/live", tags=["health"])
@@ -117,10 +129,20 @@ async def synchronize_wallet(
         base_url=settings.api_base_url,
         timeout=settings.request_timeout_seconds,
     ) as http_client:
+        client = TronScanClient(settings, http_client)
         try:
             fetched, inserted = await sync_wallet(
                 session,
-                TronScanClient(settings, http_client),
+                client,
+                settings,
+                address,
+                start,
+                end,
+                min(request.page_size, settings.max_page_size),
+            )
+            transfer_fetched, transfer_inserted = await sync_wallet_transfers(
+                session,
+                client,
                 settings,
                 address,
                 start,
@@ -134,6 +156,100 @@ async def synchronize_wallet(
         address=address,
         fetched=fetched,
         inserted=inserted,
+        transfer_fetched=transfer_fetched,
+        transfer_inserted=transfer_inserted,
         from_date=start,
         to_date=end,
+    )
+
+
+@app.get(
+    "/api/v1/wallets/{address}/transactions/{tx_hash}/details",
+    response_model=TransactionDetailResponse,
+    tags=["transactions"],
+)
+async def transaction_details(
+    address: WalletAddress,
+    tx_hash: TransactionHash,
+    session: Session = Depends(get_db),
+) -> TransactionDetailResponse:
+    validate_tron_address(address)
+    transaction = get_transaction(session, address, tx_hash)
+    if transaction is None:
+        raise HTTPException(status_code=404, detail="Transaction is not stored for this wallet")
+
+    if transaction.details_data is None:
+        settings = get_settings()
+        async with httpx.AsyncClient(
+            base_url=settings.api_base_url,
+            timeout=settings.request_timeout_seconds,
+        ) as http_client:
+            try:
+                details = await TronScanClient(settings, http_client).get_transaction_info(tx_hash)
+            except TronScanError as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Transaction detail lookup failed",
+                ) from exc
+        save_transaction_details(session, transaction, details)
+    else:
+        details = transaction.details_data
+
+    return TransactionDetailResponse(tx_hash=tx_hash, details=details)
+
+
+@app.get(
+    "/api/v1/wallets/{address}/transfers",
+    response_model=TransferListResponse,
+    tags=["transfers"],
+)
+def wallet_transfers(
+    address: WalletAddress,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    asset_type: Annotated[
+        str | None,
+        Query(pattern=r"^(trx|trc10|trc20|trc721)$"),
+    ] = None,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+    session: Session = Depends(get_db),
+) -> TransferListResponse:
+    if from_date is not None and from_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="from_date must include a timezone")
+    if to_date is not None and to_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="to_date must include a timezone")
+    if from_date is not None:
+        from_date = from_date.astimezone(UTC)
+    if to_date is not None:
+        to_date = to_date.astimezone(UTC)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    validate_tron_address(address)
+    settings = get_settings()
+    if limit > settings.max_page_size:
+        raise HTTPException(
+            status_code=422,
+            detail="Requested page size exceeds configured maximum",
+        )
+
+    records, total = query_transfers(
+        session,
+        address,
+        limit,
+        offset,
+        from_date,
+        to_date,
+        asset_type,
+    )
+    return TransferListResponse(
+        address=address,
+        total=total,
+        limit=limit,
+        offset=offset,
+        asset_type=asset_type,
+        from_date=from_date,
+        to_date=to_date,
+        transfers=[TransferResponse.model_validate(record) for record in records],
     )

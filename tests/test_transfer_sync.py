@@ -1,0 +1,326 @@
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+import respx
+from app.config import Settings
+from app.database import SessionLocal
+from app.models import Wallet, WalletTransfer
+from app.transfer_sync import (
+    ASSET_TRX,
+    NATIVE_ASSET_ID,
+    NATIVE_ASSET_NAME,
+    sync_wallet_transfers,
+)
+from app.tronscan import TronScanClient
+
+ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
+BASE_URL = "https://apilist.tronscanapi.com"
+TX_HASH = "a" * 64
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 1,
+                "rangeTotal": 1,
+                "data": [
+                    {
+                        "id": "",
+                        "transactionHash": TX_HASH,
+                        "timestamp": 1791547200000,
+                        "transferFromAddress": ADDRESS,
+                        "transferToAddress": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "amount": 1_500_000,
+                        "tokenName": "_",
+                        "contractRet": "SUCCESS",
+                        "revert": False,
+                        "tokenInfo": {
+                            "tokenId": "_",
+                            "tokenAbbr": "TRX",
+                            "tokenName": "TRON",
+                            "tokenDecimal": 6,
+                            "tokenType": "trc10",
+                        },
+                    }
+                ],
+            },
+        )
+    )
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 4,
+                "rangeTotal": 4,
+                "token_transfers": [
+                    {
+                        "transaction_id": "b" * 64,
+                        "block_ts": 1791547201000,
+                        "from_address": ADDRESS,
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                        "quant": "2500000",
+                        "contract_type": "trc20",
+                        "event_type": "Transfer",
+                        "finalResult": "SUCCESS",
+                        "contractRet": "SUCCESS",
+                        "revert": False,
+                        "tokenInfo": {
+                            "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                            "tokenAbbr": "USDT",
+                            "tokenName": "Tether USD",
+                            "tokenDecimal": 6,
+                            "tokenType": "trc20",
+                        },
+                    },
+                    {
+                        "id": "approval-event",
+                        "transaction_id": "f" * 64,
+                        "block_ts": 1791547201100,
+                        "from_address": ADDRESS,
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                        "quant": "999999",
+                        "contract_type": "trc20",
+                        "event_type": "Approval",
+                        "finalResult": "SUCCESS",
+                        "contractRet": "SUCCESS",
+                        "revert": False,
+                        "tokenInfo": {
+                            "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                            "tokenAbbr": "USDT",
+                            "tokenName": "Tether USD",
+                            "tokenDecimal": 6,
+                            "tokenType": "trc20",
+                        },
+                    },
+                    {
+                        "id": "failed-transfer",
+                        "transaction_id": "e" * 64,
+                        "block_ts": 1791547201200,
+                        "from_address": ADDRESS,
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                        "quant": "1000",
+                        "contract_type": "trc20",
+                        "event_type": "Transfer",
+                        "finalResult": "FAIL",
+                        "contractRet": "REVERT",
+                        "revert": True,
+                        "tokenInfo": {
+                            "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                            "tokenAbbr": "USDT",
+                            "tokenName": "Tether USD",
+                            "tokenDecimal": 6,
+                            "tokenType": "trc20",
+                        },
+                    },
+                    {
+                        "id": "nft-transfer",
+                        "transaction_id": "d" * 64,
+                        "block_ts": 1791547201300,
+                        "from_address": ADDRESS,
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj",
+                        "quant": "1",
+                        "contract_type": "trc721",
+                        "event_type": "Transfer",
+                        "finalResult": "SUCCESS",
+                        "contractRet": "SUCCESS",
+                        "revert": False,
+                        "tokenInfo": {
+                            "tokenId": "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj",
+                            "tokenAbbr": "NFT",
+                            "tokenName": "Sample NFT",
+                            "tokenDecimal": 0,
+                            "tokenType": "trc721",
+                        },
+                    },
+                ],
+            },
+        )
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 1,
+                "rangeTotal": 1,
+                "data": [
+                    {
+                        "hash": "c" * 64,
+                        "internal_hash": "d" * 64,
+                        "timestamp": 1791547202000,
+                        "from": ADDRESS,
+                        "to": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "token_id": "_",
+                        "call_value": 750_000,
+                        "token_list": {
+                            "token_id": "_",
+                            "call_value": 750_000,
+                            "tokenInfo": {
+                                "tokenAbbr": "trx",
+                                "tokenName": "trx",
+                                "tokenDecimal": 6,
+                                "tokenType": "trc10",
+                            },
+                        },
+                        "valueInfoList": [
+                            {
+                                "callValue": 750_000,
+                                "tokenInfo": {
+                                    "tokenId": "_",
+                                    "tokenAbbr": "trx",
+                                    "tokenName": "trx",
+                                    "tokenDecimal": 6,
+                                    "tokenType": "trc10",
+                                },
+                            },
+                            {
+                                "callValue": 1200,
+                                "tokenInfo": {
+                                    "tokenId": "1002000",
+                                    "tokenAbbr": "FOO",
+                                    "tokenName": "Foo Token",
+                                    "tokenDecimal": 0,
+                                    "tokenType": "trc10",
+                                },
+                            },
+                        ],
+                    }
+                ],
+            },
+        )
+    )
+
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            fetched, inserted = await sync_wallet_transfers(
+                session,
+                TronScanClient(Settings(), http_client),
+                Settings(),
+                ADDRESS,
+                start,
+                end,
+                10,
+            )
+            transfers = list(session.query(WalletTransfer).all())
+            wallet = session.get(Wallet, ADDRESS)
+
+    assert fetched == 5
+    assert inserted == 5
+    assert len(transfers) == 5
+    assert {transfer.asset_type for transfer in transfers} == {"trx", "trc10", "trc20", "trc721"}
+    native_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trx")
+    assert native_transfer.decimals == 6
+    assert native_transfer.token_symbol == ASSET_TRX.upper()
+    assert native_transfer.token_name == NATIVE_ASSET_NAME
+    assert native_transfer.token_id == NATIVE_ASSET_ID
+    internal_trc10 = next(
+        transfer
+        for transfer in transfers
+        if transfer.source == "internal" and transfer.asset_type == "trc10"
+    )
+    assert internal_trc10.amount_raw == "1200"
+    assert internal_trc10.token_id == str(1002000)
+    assert internal_trc10.contract_address is None
+    nft_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trc721")
+    assert nft_transfer.amount_raw == "1"
+    assert nft_transfer.decimals == 0
+    assert nft_transfer.token_id is None
+    assert nft_transfer.contract_address == "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj"
+    assert wallet is not None
+    assert wallet.transfers_synced_at is not None
+    assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 1,
+                "rangeTotal": 1,
+                "data": [
+                    {
+                        "transactionHash": TX_HASH,
+                        "timestamp": 1791547200000,
+                        "transferFromAddress": ADDRESS,
+                        "transferToAddress": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "amount": 10,
+                        "tokenName": "_",
+                        "contractRet": "SUCCESS",
+                        "revert": False,
+                        "tokenInfo": {
+                            "tokenId": "_",
+                            "tokenAbbr": "trx",
+                            "tokenName": "trx",
+                            "tokenDecimal": 6,
+                            "tokenType": "trc10",
+                        },
+                    }
+                ],
+            },
+        )
+    )
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(200, json={"rangeTotal": 0, "total": 0, "token_transfers": []})
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(200, json={"rangeTotal": 0, "total": 0, "data": []})
+    )
+
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            client = TronScanClient(Settings(), http_client)
+            first = await sync_wallet_transfers(
+                session, client, Settings(), ADDRESS, start, end, 10
+            )
+            second = await sync_wallet_transfers(
+                session, client, Settings(), ADDRESS, start, end, 10
+            )
+            count = session.query(WalletTransfer).count()
+
+    assert first == (1, 1)
+    assert second == (1, 0)
+    assert count == 1
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_transfer_sync_does_not_advance_checkpoint_on_capped_total() -> None:
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 10_000, "data": []},
+        )
+    )
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            with pytest.raises(RuntimeError, match="10,000-record cap"):
+                await sync_wallet_transfers(
+                    session,
+                    TronScanClient(Settings(), http_client),
+                    Settings(),
+                    ADDRESS,
+                    start,
+                    end,
+                    10,
+                )
+            wallet = session.get(Wallet, ADDRESS)
+
+    assert wallet is not None
+    assert wallet.transfers_synced_at is None
