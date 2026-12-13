@@ -91,10 +91,9 @@ def _normalize_transfer(
         to_address = _optional_string(record, "transferToAddress")
         token_info = _nested_dict(record, "tokenInfo")
         token_type = _optional_string(token_info, "tokenType")
-        token_name = _optional_string(token_info, "tokenName") or _optional_string(
-            record, "tokenName"
-        )
-        asset_type = "trx" if token_name == "_" or token_type == "trx" else "trc10"
+        raw_token_name = _optional_string(record, "tokenName")
+        token_name = _optional_string(token_info, "tokenName") or raw_token_name
+        asset_type = "trx" if raw_token_name == "_" or token_type == "trx" else "trc10"
         amount_raw = _optional_string(record, "amount")
         contract_address = None
         token_id = _optional_string(token_info, "tokenId")
