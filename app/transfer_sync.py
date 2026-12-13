@@ -113,6 +113,13 @@ def _normalize_transfer(
     record: dict[str, Any],
     index: int,
 ) -> dict[str, object]:
+    token_id: str | None = None
+    token_symbol: str | None = None
+    token_name: str | None = None
+    contract_address: str | None = None
+    decimals: int | None = None
+    unique_id: str | None = None
+
     if source == "trx_trc10":
         tx_hash = _required_string(record, "transactionHash", index)
         timestamp = _timestamp(record, "timestamp", index)
@@ -153,7 +160,7 @@ def _normalize_transfer(
         contract_address = _required_string(record, "contract_address", index)
         token_contract_id = _required_string(token_info, "tokenId", index)
         if token_contract_id != contract_address:
-            raise ValueError(f"TronScan transfer at index {index} has inconsistent token contract IDs")
+            raise ValueError(
         token_id = None if asset_type == ASSET_TRC721 else token_contract_id
         token_symbol = _required_string(token_info, "tokenAbbr", index)
         token_name = _required_string(token_info, "tokenName", index)
@@ -175,16 +182,16 @@ def _normalize_transfer(
             raise ValueError(f"TronScan internal transaction at index {index} has no tokenInfo")
         token_info_token_id = _required_string(token_info, "tokenId", index)
         if token_info_token_id != token_id:
-            raise ValueError(f"TronScan internal transaction at index {index} has inconsistent token IDs")
+            raise ValueError(
         token_type = _required_string(token_info, "tokenType", index).lower()
         if token_type not in {ASSET_TRC10, ASSET_TRC20, ASSET_TRC721}:
-            raise ValueError(f"TronScan internal transaction at index {index} has an unsupported token type")
+            raise ValueError(
         asset_type = ASSET_TRX if token_id == NATIVE_ASSET_ID else token_type
         amount_value = token_list.get("call_value")
         if amount_value is None:
             amount_value = record.get("call_value")
         if isinstance(amount_value, bool) or not isinstance(amount_value, (int, str)):
-            raise ValueError(f"TronScan internal transaction at index {index} has no valid call_value")
+            raise ValueError(
         amount_raw = str(amount_value)
         if not amount_raw.strip():
             raise ValueError(f"TronScan internal transaction at index {index} has no valid call_value")
@@ -203,7 +210,7 @@ def _normalize_transfer(
     if asset_type == ASSET_TRX:
         token_id = NATIVE_ASSET_ID
         contract_address = None
-        token_symbol = "TRX"
+        token_symbol = ASSET_TRX.upper()
         token_name = NATIVE_ASSET_NAME
 
     event_key = _event_key(
