@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.database import SessionLocal
 from app.models import Wallet
 from app.sync import default_sync_window, sync_wallet
+from app.transfer_sync import sync_wallet_transfers
 from app.tronscan import TronScanClient
 
 logging.basicConfig(level=logging.INFO)
@@ -39,11 +40,27 @@ async def run_worker() -> None:
                             end,
                             min(settings.max_page_size, 100),
                         )
+                        transfer_start, transfer_end = default_sync_window(
+                            wallet.transfers_synced_at,
+                            settings.initial_sync_lookback_days,
+                        )
+                        transfer_fetched, transfer_inserted = await sync_wallet_transfers(
+                            session,
+                            client,
+                            settings,
+                            wallet.address,
+                            transfer_start,
+                            transfer_end,
+                            settings.max_page_size,
+                        )
                         logger.info(
-                            "wallet_sync_complete address=%s fetched=%s inserted=%s",
+                            "wallet_sync_complete address=%s transactions_fetched=%s "
+                            "transactions_inserted=%s transfers_fetched=%s transfers_inserted=%s",
                             wallet.address,
                             fetched,
                             inserted,
+                            transfer_fetched,
+                            transfer_inserted,
                         )
                     except Exception:
                         logger.exception("wallet_sync_failed address=%s", wallet.address)
