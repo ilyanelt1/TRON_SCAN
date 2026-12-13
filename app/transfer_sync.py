@@ -15,7 +15,7 @@ ASSET_TRX = "trx"
 ASSET_TRC10 = "trc10"
 ASSET_TRC20 = "trc20"
 ASSET_TRC721 = "trc721"
-NATIVE_TOKEN_ID = "_"
+NATIVE_ASSET_ID = "_"\nNATIVE_ASSET_NAME = "TRON"
 
 TransferFetcher = Callable[[str, int, int, int, int], Awaitable[dict[str, Any]]]
 
@@ -119,7 +119,7 @@ def _normalize_transfer(
         token_name = _optional_string(token_info, "tokenName") or raw_token_name
         asset_type = (
             ASSET_TRX
-            if raw_token_name == NATIVE_TOKEN_ID or token_type == ASSET_TRX
+            if raw_token_name == NATIVE_ASSET_ID or token_type == ASSET_TRX
             else ASSET_TRC10
         )
         amount_raw = _required_amount(record, "amount", index)
@@ -132,7 +132,6 @@ def _normalize_transfer(
             decimals = _optional_int(token_info, "tokenDecimal")
         token_symbol = _optional_string(token_info, "tokenAbbr")
         unique_id = _optional_string(record, "id")
-        decimals = _optional_int(token_info, "tokenDecimal")
     elif source == "trc20_trc721":
         tx_hash = _required_string(record, "transaction_id", index)
         timestamp = _timestamp(record, "block_ts", index)
@@ -169,7 +168,7 @@ def _normalize_transfer(
         if not token_info:
             raise ValueError(f"TronScan internal transaction at index {index} has no tokenInfo")
         token_type = _required_string(token_info, "tokenType", index).lower()
-        asset_type = ASSET_TRX if token_id == NATIVE_TOKEN_ID else token_type
+        asset_type = ASSET_TRX if token_id == NATIVE_ASSET_ID else token_type
         amount_value = token_list.get("call_value")
         if amount_value is None:
             amount_value = record.get("call_value")
@@ -187,11 +186,11 @@ def _normalize_transfer(
         decimals = _required_decimals(token_info, "tokenDecimal", index)
 
     if asset_type == ASSET_TRX:
-        token_id = NATIVE_TOKEN_ID
+        token_id = NATIVE_ASSET_ID
         contract_address = None
         token_symbol = token_symbol or "TRX"
-        if token_name is None or token_name == NATIVE_TOKEN_ID:
-            token_name = "TRON"
+        if token_name is None or token_name == NATIVE_ASSET_ID:
+            token_name = NATIVE_ASSET_NAME
         if decimals is None:
             decimals = 6
 
@@ -339,14 +338,15 @@ async def _sync_source(
             for source_record in source_records:
                 normalized.append(_normalize_transfer(source, source_record, index))
 
-        if isinstance(reported_total, int) and len(normalized) > reported_total:
+        page_record_count = len(records)
+        if isinstance(reported_total, int) and page_record_count > reported_total:
             raise ValueError(f"TronScan returned inconsistent {source} pagination metadata")
 
         fetched += len(normalized)
         inserted += save_transfers(session, address, normalized)
-        next_offset = offset + len(normalized)
+        next_offset = offset + page_record_count
 
-        if len(normalized) < page_size:
+        if page_record_count < page_size:
             if isinstance(reported_total, int) and next_offset < reported_total:
                 raise RuntimeError(f"TronScan returned an incomplete {source} page")
             break
