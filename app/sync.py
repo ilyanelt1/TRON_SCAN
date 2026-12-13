@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.repository import mark_wallet_synced, save_transactions, track_wallet
+from app.status import is_confirmed_successful
 from app.tronscan import TronScanClient
 
 PROVIDER_MAX_OFFSET = 10_000
@@ -16,6 +17,8 @@ def _validate_records(records: list[Any]) -> list[dict[str, object]]:
     for index, record in enumerate(records):
         if not isinstance(record, dict):
             raise ValueError(f"TronScan returned a malformed transaction at index {index}")
+        if not is_confirmed_successful(record):
+            continue
         tx_hash = record.get("hash")
         timestamp = record.get("timestamp")
         if not isinstance(tx_hash, str) or not tx_hash.strip():
@@ -52,6 +55,8 @@ async def sync_wallet(
         raise ValueError("from_date must not be later than to_date")
     if page_size < 1 or page_size > settings.max_page_size:
         raise ValueError("page_size is outside the configured bounds")
+    if to_date.astimezone(UTC) > datetime.now(UTC):
+        raise ValueError("to_date must not be in the future")
 
     track_wallet(session, address)
     fetched = 0
