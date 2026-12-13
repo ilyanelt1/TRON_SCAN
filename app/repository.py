@@ -177,3 +177,35 @@ def save_transaction_details(
 ) -> None:
     transaction.details_data = details
     session.commit()
+
+
+def query_transfers(
+    session: Session,
+    address: str,
+    limit: int,
+    offset: int,
+    from_date: datetime | None,
+    to_date: datetime | None,
+    asset_type: str | None,
+) -> tuple[list[WalletTransfer], int]:
+    filters = [WalletTransfer.wallet_address == address]
+    if from_date is not None:
+        filters.append(WalletTransfer.block_timestamp >= from_date)
+    if to_date is not None:
+        filters.append(WalletTransfer.block_timestamp <= to_date)
+    if asset_type is not None:
+        filters.append(WalletTransfer.asset_type == asset_type)
+
+    count_statement = select(func.count()).select_from(WalletTransfer).where(*filters)
+    statement = (
+        select(WalletTransfer)
+        .where(*filters)
+        .order_by(
+            WalletTransfer.block_timestamp.desc(),
+            WalletTransfer.tx_hash,
+            WalletTransfer.event_key,
+        )
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(session.scalars(statement)), session.scalar(count_statement) or 0
