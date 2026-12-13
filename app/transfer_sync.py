@@ -175,9 +175,7 @@ def _normalize_transfer(
         to_address = _required_string(record, "to", index)
         token_list = _nested_dict(record, "token_list")
         token_info = _nested_dict(token_list, "tokenInfo")
-        token_id = _optional_string(record, "token_id") or _optional_string(
-            token_list, "token_id"
-        )
+        token_id = _optional_string(record, "token_id") or _optional_string(token_list, "token_id")
         if token_id is None:
             raise ValueError(f"TronScan internal transaction at index {index} has no token_id")
         if not token_info:
@@ -206,9 +204,7 @@ def _normalize_transfer(
                 f"TronScan internal transaction at index {index} has no valid call_value"
             )
         contract_address = (
-            token_id
-            if asset_type in {ASSET_TRC20, ASSET_TRC721} and token_id
-            else None
+            token_id if asset_type in {ASSET_TRC20, ASSET_TRC721} and token_id else None
         )
         token_symbol = _required_string(token_info, "tokenAbbr", index)
         token_name = _required_string(token_info, "tokenName", index)
@@ -339,9 +335,7 @@ async def _sync_source(
         range_total = page.get("rangeTotal")
         total = page.get("total")
         if range_total is not None and (
-            isinstance(range_total, bool)
-            or not isinstance(range_total, int)
-            or range_total < 0
+            isinstance(range_total, bool) or not isinstance(range_total, int) or range_total < 0
         ):
             raise ValueError(f"TronScan returned invalid {source} rangeTotal")
         if total is not None and (
@@ -388,9 +382,7 @@ async def _sync_source(
                     or reverted
                 ):
                     continue
-            source_records = (
-                _expand_internal_record(item) if source == "internal" else [item]
-            )
+            source_records = _expand_internal_record(item) if source == "internal" else [item]
             for source_record in source_records:
                 normalized.append(_normalize_transfer(source, source_record, index))
 
