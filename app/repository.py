@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -77,10 +77,24 @@ def save_transactions(
 
 
 def mark_wallet_synced(session: Session, address: str, synced_through: datetime) -> None:
-    wallet = session.get(Wallet, address)
-    if wallet is None:
+    if synced_through.tzinfo is None:
+        raise ValueError("synchronization checkpoint must be timezone-aware")
+    checkpoint = synced_through.astimezone(UTC)
+    statement = (
+        update(Wallet)
+        .where(Wallet.address == address)
+        .values(
+            last_synced_at=case(
+                (Wallet.last_synced_at.is_(None), checkpoint),
+                (Wallet.last_synced_at < checkpoint, checkpoint),
+                else_=Wallet.last_synced_at,
+            )
+        )
+    )
+    result = session.execute(statement)
+    if result.rowcount == 0:
+        session.rollback()
         raise ValueError("wallet must be tracked before updating its synchronization checkpoint")
-    wallet.last_synced_at = synced_through
     session.commit()
 
 
@@ -151,7 +165,24 @@ def mark_transfers_synced(
     wallet = session.get(Wallet, address)
     if wallet is None:
         raise ValueError("wallet must be tracked before updating its transfer checkpoint")
-    wallet.transfers_synced_at = synced_through
+    if synced_through.tzinfo is None:
+        raise ValueError("transfer checkpoint must be timezone-aware")
+    checkpoint = synced_through.astimezone(UTC)
+    statement = (
+        update(Wallet)
+        .where(Wallet.address == address)
+        .values(
+            transfers_synced_at=case(
+                (Wallet.transfers_synced_at.is_(None), checkpoint),
+                (Wallet.transfers_synced_at < checkpoint, checkpoint),
+                else_=Wallet.transfers_synced_at,
+            )
+        )
+    )
+    result = session.execute(statement)
+    if result.rowcount == 0:
+        session.rollback()
+        raise ValueError("wallet must be tracked before updating its transfer checkpoint")
     session.commit()
 
 
