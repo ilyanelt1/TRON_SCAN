@@ -12,6 +12,17 @@ TX_HASH = "a" * 64
 
 @pytest.mark.asyncio
 @respx.mock
+async def test_get_transactions_requests_confirmed_records() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction").mock(
+        return_value=httpx.Response(200, json={"data": []})
+    )
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        await TronScanClient(Settings(), http_client).get_transactions(ADDRESS, 20, 0)
+    assert route.calls[0].request.url.params["confirm"] == "0"
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_get_transfers_uses_trx_trc10_endpoint_and_api_key() -> None:
     route = respx.get(f"{BASE_URL}/api/transfer").mock(
         return_value=httpx.Response(200, json={"data": [], "rangeTotal": 0, "total": 0})
@@ -54,7 +65,7 @@ async def test_get_token_transfers_uses_related_address_filter() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_internal_transactions_accepts_data_response() -> None:
-    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+    route = respx.get(f"{BASE_URL}/api/internal-transaction").mock(
         return_value=httpx.Response(200, json={"data": [{"hash": TX_HASH}]})
     )
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
@@ -63,7 +74,7 @@ async def test_get_internal_transactions_accepts_data_response() -> None:
         )
 
     assert payload["data"] == [{"hash": TX_HASH}]
-    params = respx.calls.last.request.url.params
+    params = route.calls[0].request.url.params
     assert params["confirm"] == "0"
     assert params["ret"] == "SUCCESS"
 
