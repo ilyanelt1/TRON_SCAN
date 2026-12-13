@@ -157,6 +157,15 @@ def _normalize_transfer(
         unique_id = _optional_string(record, "internal_hash")
         decimals = _optional_int(token_info, "tokenDecimal")
 
+    if asset_type == ASSET_TRX:
+        token_id = NATIVE_TOKEN_ID
+        contract_address = None
+        token_symbol = token_symbol or "TRX"
+        if token_name is None or token_name == NATIVE_TOKEN_ID:
+            token_name = "TRON"
+        if decimals is None:
+            decimals = 6
+
     event_key = _event_key(
         source,
         tx_hash,
