@@ -31,7 +31,9 @@ def _validate_records(records: list[Any]) -> list[dict[str, object]]:
         try:
             datetime.fromtimestamp(timestamp / 1000, tz=UTC)
         except (OverflowError, OSError, ValueError) as exc:
-            raise ValueError(f"TronScan transaction at index {index} has an invalid timestamp") from exc
+            raise ValueError(
+                f"TronScan transaction at index {index} has an invalid timestamp"
+            ) from exc
         normalized.append(record)
     return normalized
 
@@ -83,6 +85,12 @@ async def sync_wallet(
         ):
             raise ValueError("TronScan returned invalid pagination metadata")
 
+        if range_total is None and reported_total == PROVIDER_MAX_OFFSET:
+            raise RuntimeError(
+                "TronScan total reached its 10,000-record cap; "
+                "split the requested time range to verify completeness"
+            )
+
         fetched += len(normalized)
         inserted += save_transactions(session, address, normalized)
 
@@ -95,15 +103,12 @@ async def sync_wallet(
 
         if len(normalized) < page_size:
             if isinstance(reported_total, int) and next_offset < reported_total:
-                raise RuntimeError("TronScan returned an incomplete page; checkpoint was not advanced")
+                raise RuntimeError(
+                    "TronScan returned an incomplete page; checkpoint was not advanced"
+                )
             break
 
         if isinstance(reported_total, int) and next_offset >= reported_total:
-            if reported_total >= PROVIDER_MAX_OFFSET and range_total is None:
-                raise RuntimeError(
-                    "TronScan total reached its 10,000-record cap; "
-                    "split the requested time range to verify completeness"
-                )
             break
 
         if next_offset >= PROVIDER_MAX_OFFSET:
