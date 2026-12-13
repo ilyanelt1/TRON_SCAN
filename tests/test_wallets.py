@@ -3,6 +3,8 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 import respx
+from fastapi.testclient import TestClient
+
 from app.config import Settings
 from app.database import SessionLocal
 from app.main import app
@@ -10,7 +12,6 @@ from app.models import Wallet
 from app.repository import save_transactions, save_transfers
 from app.sync import default_sync_window
 from app.tronscan import TronScanClient, TronScanError
-from fastapi.testclient import TestClient
 
 client = TestClient(app)
 VALID_ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
