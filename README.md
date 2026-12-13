@@ -52,7 +52,7 @@ Content-Type: application/json
 }
 ```
 
-If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash. The same request also collects TRX/TRC10 transfers, TRC20/TRC721 events, and contract internal transactions into a normalized transfer table. Transaction and transfer checkpoints are stored separately and advanced only after their respective source sets complete.
+If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash. The same request also collects confirmed TRX/TRC10 transfers, TRC20 transfer events, TRC721 events returned by TronScan, and successful contract internal transactions into a normalized transfer table. Requests use TronScan's confirmed-only filters and the importer independently rejects records explicitly marked unconfirmed, reverted, rejected, or unsuccessful. Transaction and transfer checkpoints are stored separately, never move backwards, and advance only after their respective source sets complete. Future end dates are rejected.
 
 ### Query saved transactions by time
 
@@ -68,7 +68,7 @@ The date bounds are inclusive. This endpoint queries the local database; synchro
 GET /api/v1/wallets/{address}/transfers?asset_type=trc20&from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z&limit=50&offset=0
 ```
 
-The transfer endpoint reads locally stored transfer events and supports the asset filters `trx`, `trc10`, `trc20`, and `trc721`. Raw token quantities are preserved as strings in `amount_raw`; `decimals` is stored separately so large integer values are never rounded by floating-point conversion. Internal contract transfers are stored with `source=internal` and their underlying asset type.
+The transfer endpoint reads locally stored transfer events and supports the asset filters `trx`, `trc10`, `trc20`, and `trc721`. A TRC721 `token_id` is stored when TronScan includes it in the generic transfer record; the generic list does not guarantee this field. TronScan's dedicated `/api/trc721/transfers` endpoint requires both a contract address and a previously known token ID, so this service does not claim complete NFT token-ID discovery or inventory coverage. Raw token quantities are preserved as strings in `amount_raw`; `decimals` is stored separately so large integer values are never rounded by floating-point conversion. Internal contract transfers are stored with `source=internal` and their underlying asset type. If two otherwise identical events lack a provider event ID, the importer assigns a repeatable occurrence suffix within the fetched result set so both rows are retained without breaking idempotency on the next sync.
 
 ### Transaction details
 
@@ -118,4 +118,4 @@ python -m app.worker
 
 ## Quality gates
 
-CI checks Ruff linting and formatting, strict mypy typing, pytest branch coverage (minimum 85%), Bandit, pip-audit, YAML lint, Docker image build, Compose configuration, PostgreSQL migration upgrade/downgrade/re-upgrade, and secret scanning. The CI suite mocks TronScan network responses; validate API quota and live response compatibility in staging before production.
+CI checks Ruff linting and formatting, strict mypy typing, pytest branch coverage (minimum 85%), Bandit, pip-audit, YAML lint, Docker image build, Compose configuration, PostgreSQL migration upgrade/downgrade/re-upgrade, and secret scanning. The CI suite mocks TronScan network responses; validate API quota and live response compatibility in staging before production. The importer is not yet a substitute for a full NFT inventory index: generic TRC721 records without a token ID remain identifiable by contract and transaction only.
