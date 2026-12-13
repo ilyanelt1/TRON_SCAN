@@ -52,6 +52,23 @@ def _optional_string(record: dict[str, Any], key: str) -> str | None:
     return str(value) if value is not None else None
 
 
+def _required_amount(record: dict[str, Any], key: str, index: int) -> str:
+    value = record.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"TronScan transfer at index {index} has no valid {key}")
+    amount = str(value)
+    if not amount.strip():
+        raise ValueError(f"TronScan transfer at index {index} has no valid {key}")
+    return amount
+
+
+def _required_decimals(record: dict[str, Any], key: str, index: int) -> int:
+    value = record.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"TronScan transfer at index {index} has no valid {key}")
+    return value
+
+
 def _optional_int(record: dict[str, Any], key: str) -> int | None:
     value = record.get(key)
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -94,20 +111,25 @@ def _normalize_transfer(
     if source == "trx_trc10":
         tx_hash = _required_string(record, "transactionHash", index)
         timestamp = _timestamp(record, "timestamp", index)
-        from_address = _optional_string(record, "transferFromAddress")
-        to_address = _optional_string(record, "transferToAddress")
+        from_address = _required_string(record, "transferFromAddress", index)
+        to_address = _required_string(record, "transferToAddress", index)
         token_info = _nested_dict(record, "tokenInfo")
         token_type = _optional_string(token_info, "tokenType")
-        raw_token_name = _optional_string(record, "tokenName")
+        raw_token_name = _required_string(record, "tokenName", index)
         token_name = _optional_string(token_info, "tokenName") or raw_token_name
         asset_type = (
             ASSET_TRX
             if raw_token_name == NATIVE_TOKEN_ID or token_type == ASSET_TRX
             else ASSET_TRC10
         )
-        amount_raw = _optional_string(record, "amount")
+        amount_raw = _required_amount(record, "amount", index)
         contract_address = None
         token_id = _optional_string(token_info, "tokenId")
+        if asset_type == ASSET_TRC10:
+            token_id = _required_string(token_info, "tokenId", index)
+            decimals = _required_decimals(token_info, "tokenDecimal", index)
+        else:
+            decimals = _optional_int(token_info, "tokenDecimal")
         token_symbol = _optional_string(token_info, "tokenAbbr")
         unique_id = _optional_string(record, "id")
         decimals = _optional_int(token_info, "tokenDecimal")
@@ -117,22 +139,21 @@ def _normalize_transfer(
         from_address = _required_string(record, "from_address", index)
         to_address = _required_string(record, "to_address", index)
         token_info = _nested_dict(record, "tokenInfo")
-        token_type = (
-            _optional_string(record, "contract_type")
-            or _optional_string(record, "tokenType2")
-            or _optional_string(token_info, "tokenType")
-            or "trc20"
-        ).lower()
+        token_type = _required_string(record, "contract_type", index).lower()
+        if token_type not in {ASSET_TRC20, ASSET_TRC721}:
+            raise ValueError(f"TronScan transfer at index {index} has an unsupported contract_type")
+        if not token_info:
+            raise ValueError(f"TronScan transfer at index {index} has no tokenInfo")
         asset_type = ASSET_TRC721 if token_type == ASSET_TRC721 else ASSET_TRC20
-        amount_raw = _optional_string(record, "quant")
-        contract_address = _optional_string(record, "contract_address")
+        amount_raw = _required_string(record, "quant", index)
+        contract_address = _required_string(record, "contract_address", index)
         token_id = amount_raw if asset_type == "trc721" else contract_address
         token_symbol = _optional_string(token_info, "tokenAbbr")
         token_name = _optional_string(token_info, "tokenName") or _optional_string(
             record, "name"
         )
         unique_id = _optional_string(record, "id")
-        decimals = _optional_int(token_info, "tokenDecimal")
+        decimals = _required_decimals(token_info, "tokenDecimal", index)
     else:
         tx_hash = _required_string(record, "hash", index)
         timestamp = _timestamp(record, "timestamp", index)
@@ -143,8 +164,12 @@ def _normalize_transfer(
         token_id = _optional_string(record, "token_id") or _optional_string(
             token_list, "token_id"
         )
-        token_type = _optional_string(token_info, "tokenType") or ASSET_TRC10
-        asset_type = ASSET_TRX if token_id == NATIVE_TOKEN_ID else token_type.lower()
+        if token_id is None:
+            raise ValueError(f"TronScan internal transaction at index {index} has no token_id")
+        if not token_info:
+            raise ValueError(f"TronScan internal transaction at index {index} has no tokenInfo")
+        token_type = _required_string(token_info, "tokenType", index).lower()
+        asset_type = ASSET_TRX if token_id == NATIVE_TOKEN_ID else token_type
         amount_value = token_list.get("call_value")
         if amount_value is None:
             amount_value = record.get("call_value")
@@ -159,7 +184,7 @@ def _normalize_transfer(
         unique_id = _optional_string(record, "internal_event_id") or _optional_string(
             record, "internal_hash"
         )
-        decimals = _optional_int(token_info, "tokenDecimal")
+        decimals = _required_decimals(token_info, "tokenDecimal", index)
 
     if asset_type == ASSET_TRX:
         token_id = NATIVE_TOKEN_ID
