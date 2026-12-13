@@ -195,3 +195,31 @@ def test_default_sync_window_rewinds_existing_checkpoint() -> None:
     start, end = default_sync_window(checkpoint, 30)
     assert start == checkpoint - timedelta(minutes=5)
     assert end >= checkpoint
+
+
+@respx.mock
+def test_transaction_details_are_fetched_and_cached() -> None:
+    tx_hash = "e" * 64
+    route = respx.get(f"{BASE_URL}/api/transaction-info").mock(
+        return_value=httpx.Response(
+            200,
+            json={"hash": tx_hash, "confirmed": True, "contractRet": "SUCCESS"},
+        )
+    )
+    with SessionLocal() as session:
+        session.add(Wallet(address=VALID_ADDRESS))
+        session.commit()
+        save_transactions(
+            session,
+            VALID_ADDRESS,
+            [{"hash": tx_hash, "timestamp": 1791547200000}],
+        )
+
+    path = f"/api/v1/wallets/{VALID_ADDRESS}/transactions/{tx_hash}/details"
+    first = client.get(path)
+    second = client.get(path)
+
+    assert first.status_code == 200
+    assert first.json()["details"]["confirmed"] is True
+    assert second.json() == first.json()
+    assert route.call_count == 1
