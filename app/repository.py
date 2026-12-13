@@ -95,8 +95,6 @@ def mark_wallet_synced(session: Session, address: str, synced_through: datetime)
         session.commit()
 
 
-
-
 def query_transactions(
     session: Session,
     address: str,
@@ -222,7 +220,6 @@ def query_transfers(
     return list(session.scalars(statement)), session.scalar(count_statement) or 0
 
 
-
 def query_wallet_analytics(
     session: Session,
     address: str,
@@ -239,7 +236,8 @@ def query_wallet_analytics(
         .order_by(WalletTransfer.block_timestamp, WalletTransfer.id)
     )
 
-    assets: dict[tuple[str, str | None, str | None, str | None, str | None, int | None], dict[str, Any]] = {}
+    asset_key_type = tuple[str, str | None, str | None, str | None, str | None, int | None]
+    assets: dict[asset_key_type, dict[str, Any]] = {}
     counterparties: dict[str, dict[str, int]] = {}
     total_events = 0
     incoming_events = 0
