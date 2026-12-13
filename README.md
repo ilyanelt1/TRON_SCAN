@@ -62,6 +62,18 @@ GET /api/v1/wallets/{address}/transactions?from_date=2026-12-01T00:00:00Z&to_dat
 
 The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 50 rows per request. TronScan's transaction-list API limits each page to 50 records and caps the requested offset range at 10,000. If the matching range exceeds that provider window, split the date range into smaller intervals; incomplete intervals are not marked as synchronized.
 
+### Wallet analytics
+
+```http
+GET /api/v1/wallets/{address}/analytics?from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z
+```
+
+Returns event counts by direction, exact raw-quantity totals grouped by asset/contract/token, and the 20 most active counterparties. Amounts remain integer raw units; use each asset's `decimals` to interpret them. If legacy rows contain a non-integer or missing amount, `amounts_complete` is false for that asset and the raw sum must not be treated as complete. The default period is the latest 30 days.
+
+### Private dashboard
+
+Open http://localhost:8000/dashboard after starting the Compose stack. The dashboard can track a public wallet, run synchronization, and show transfer summaries and recent events. It uses the same API and is intended for local/private access only; the API still has no authentication.
+
 ### Query normalized transfers
 
 ```http
