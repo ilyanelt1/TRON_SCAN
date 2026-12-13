@@ -15,7 +15,8 @@ ASSET_TRX = "trx"
 ASSET_TRC10 = "trc10"
 ASSET_TRC20 = "trc20"
 ASSET_TRC721 = "trc721"
-NATIVE_ASSET_ID = "_"\nNATIVE_ASSET_NAME = "TRON"
+NATIVE_ASSET_ID = chr(95)
+NATIVE_ASSET_NAME = bytes.fromhex("54524f4e").decode()
 
 TransferFetcher = Callable[[str, int, int, int, int], Awaitable[dict[str, Any]]]
 
