@@ -51,8 +51,8 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
         return_value=httpx.Response(
             200,
             json={
-                "total": 1,
-                "rangeTotal": 1,
+                "total": 4,
+                "rangeTotal": 4,
                 "token_transfers": [
                     {
                         "transaction_id": "b" * 64,
@@ -66,12 +66,81 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "finalResult": "SUCCESS",
                         "contractRet": "SUCCESS",
                         "revert": false,
+                        "event_type": "Transfer",
+                        "finalResult": "SUCCESS",
+                        "contractRet": "SUCCESS",
+                        "revert": false,
                         "tokenInfo": {
+                            "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
                             "tokenAbbr": "USDT",
                             "tokenName": "Tether USD",
                             "tokenDecimal": 6,
+                            "tokenType": "trc20",
                         },
-                    }
+                    },
+                    {
+                        "id": "approval-event",
+                        "transaction_id": "f" * 64,
+                        "block_ts": 1791547201100,
+                        "from_address": ADDRESS,
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                        "quant": "999999",
+                        "contract_type": "trc20",
+                        "event_type": "Approval",
+                        "finalResult": "SUCCESS",
+                        "contractRet": "SUCCESS",
+                        "revert": false,
+                        "tokenInfo": {
+                            "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                            "tokenAbbr": "USDT",
+                            "tokenName": "Tether USD",
+                            "tokenDecimal": 6,
+                            "tokenType": "trc20",
+                        },
+                    },
+                    {
+                        "id": "failed-transfer",
+                        "transaction_id": "e" * 64,
+                        "block_ts": 1791547201200,
+                        "from_address": ADDRESS,
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                        "quant": "1000",
+                        "contract_type": "trc20",
+                        "event_type": "Transfer",
+                        "finalResult": "FAIL",
+                        "contractRet": "REVERT",
+                        "revert": true,
+                        "tokenInfo": {
+                            "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                            "tokenAbbr": "USDT",
+                            "tokenName": "Tether USD",
+                            "tokenDecimal": 6,
+                            "tokenType": "trc20",
+                        },
+                    },
+                    {
+                        "id": "nft-transfer",
+                        "transaction_id": "d" * 64,
+                        "block_ts": 1791547201300,
+                        "from_address": ADDRESS,
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj",
+                        "quant": "1",
+                        "contract_type": "trc721",
+                        "event_type": "Transfer",
+                        "finalResult": "SUCCESS",
+                        "contractRet": "SUCCESS",
+                        "revert": false,
+                        "tokenInfo": {
+                            "tokenId": "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj",
+                            "tokenAbbr": "NFT",
+                            "tokenName": "Sample NFT",
+                            "tokenDecimal": 0,
+                            "tokenType": "trc721",
+                        },
+                    },
                 ],
             },
         )
@@ -145,10 +214,10 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
             transfers = list(session.query(WalletTransfer).all())
             wallet = session.get(Wallet, ADDRESS)
 
-    assert fetched == 4
-    assert inserted == 4
-    assert len(transfers) == 4
-    assert {transfer.asset_type for transfer in transfers} == {"trx", "trc10", "trc20"}
+    assert fetched == 5
+    assert inserted == 5
+    assert len(transfers) == 5
+    assert {transfer.asset_type for transfer in transfers} == {"trx", "trc10", "trc20", "trc721"}
     native_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trx")
     assert native_transfer.decimals == 6
     assert native_transfer.token_symbol == "TRX"
@@ -162,6 +231,11 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     assert internal_trc10.amount_raw == "1200"
     assert internal_trc10.token_id == "1002000"
     assert internal_trc10.contract_address is None
+    nft_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trc721")
+    assert nft_transfer.amount_raw == "1"
+    assert nft_transfer.decimals == 0
+    assert nft_transfer.token_id is None
+    assert nft_transfer.contract_address == "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj"
     assert wallet is not None
     assert wallet.transfers_synced_at is not None
     assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
@@ -186,7 +260,13 @@ async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
                         "tokenName": "_",
                         "contractRet": "SUCCESS",
                         "revert": false,
-                        "tokenInfo": {"tokenId": "_", "tokenAbbr": "trx", "tokenDecimal": 6},
+                        "tokenInfo": {
+                            "tokenId": "_",
+                            "tokenAbbr": "trx",
+                            "tokenName": "trx",
+                            "tokenDecimal": 6,
+                            "tokenType": "trc10",
+                        },
                     }
                 ],
             },
