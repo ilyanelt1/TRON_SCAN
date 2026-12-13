@@ -115,6 +115,10 @@ def _normalize_transfer(
         from_address = _required_string(record, "transferFromAddress", index)
         to_address = _required_string(record, "transferToAddress", index)
         token_info = _nested_dict(record, "tokenInfo")
+        if not token_info:
+            raise ValueError(f"TronScan transfer at index {index} has no tokenInfo")
+        token_id = _required_string(token_info, "tokenId", index)
+        decimals = _required_decimals(token_info, "tokenDecimal", index)
         token_type = _optional_string(token_info, "tokenType")
         raw_token_name = _required_string(record, "tokenName", index)
         token_name = _optional_string(token_info, "tokenName") or raw_token_name
@@ -125,12 +129,6 @@ def _normalize_transfer(
         )
         amount_raw = _required_amount(record, "amount", index)
         contract_address = None
-        token_id = _optional_string(token_info, "tokenId")
-        if asset_type == ASSET_TRC10:
-            token_id = _required_string(token_info, "tokenId", index)
-            decimals = _required_decimals(token_info, "tokenDecimal", index)
-        else:
-            decimals = _optional_int(token_info, "tokenDecimal")
         token_symbol = _optional_string(token_info, "tokenAbbr")
         unique_id = _optional_string(record, "id")
     elif source == "trc20_trc721":
@@ -147,7 +145,7 @@ def _normalize_transfer(
         asset_type = ASSET_TRC721 if token_type == ASSET_TRC721 else ASSET_TRC20
         amount_raw = _required_string(record, "quant", index)
         contract_address = _required_string(record, "contract_address", index)
-        token_id = amount_raw if asset_type == "trc721" else contract_address
+        token_id = None if asset_type == ASSET_TRC721 else contract_address
         token_symbol = _optional_string(token_info, "tokenAbbr")
         token_name = _optional_string(token_info, "tokenName") or _optional_string(
             record, "name"
@@ -236,8 +234,10 @@ def _normalize_transfer(
 
 def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
     value_info_list = record.get("valueInfoList")
-    if not isinstance(value_info_list, list) or not value_info_list:
-        return [record]
+    if not isinstance(value_info_list, list):
+        raise ValueError("TronScan internal transaction has no valid valueInfoList")
+    if not value_info_list:
+        return []
 
     base_hash = _optional_string(record, "internal_hash")
     if base_hash is None:
@@ -258,6 +258,10 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
                 f"TronScan internal transaction has malformed valueInfoList item {index}"
             )
         token_info = _nested_dict(value_info, "tokenInfo")
+        if not token_info:
+            raise ValueError(
+                f"TronScan internal transaction has no tokenInfo at value index {index}"
+            )
         token_id = (
             _optional_string(token_info, "tokenId")
             or _optional_string(original_token_list, "token_id")
@@ -342,6 +346,27 @@ async def _sync_source(
         for index, item in enumerate(records):
             if not isinstance(item, dict):
                 raise ValueError(f"TronScan returned a malformed {source} record")
+            if source == "trx_trc10":
+                contract_result = _required_string(item, "contractRet", index)
+                reverted = item.get("revert")
+                if not isinstance(reverted, bool):
+                    raise ValueError(f"TronScan transfer at index {index} has no valid revert flag")
+                if contract_result != "SUCCESS" or reverted:
+                    continue
+            if source == "trc20_trc721":
+                event_type = _required_string(item, "event_type", index)
+                final_result = _required_string(item, "finalResult", index)
+                contract_result = _required_string(item, "contractRet", index)
+                reverted = item.get("revert")
+                if not isinstance(reverted, bool):
+                    raise ValueError(f"TronScan transfer at index {index} has no valid revert flag")
+                if (
+                    event_type != "Transfer"
+                    or final_result != "SUCCESS"
+                    or contract_result != "SUCCESS"
+                    or reverted
+                ):
+                    continue
             source_records = (
                 _expand_internal_record(item) if source == "internal" else [item]
             )
@@ -393,7 +418,7 @@ async def sync_wallet_transfers(
     start_timestamp = int(from_date.timestamp() * 1000)
     end_timestamp = int(to_date.timestamp() * 1000)
     sources: list[tuple[str, TransferFetcher, str]] = [
-        ("trx_trc10", client.get_transfers, "Data"),
+        ("trx_trc10", client.get_transfers, "data"),
         ("trc20_trc721", client.get_token_transfers, "token_transfers"),
         ("internal", client.get_internal_transactions, "data"),
     ]
