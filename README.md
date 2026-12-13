@@ -8,6 +8,7 @@ Read-only TRON wallet transaction collection and time-range analytics service bu
 - The application never asks for, stores, or uses wallet private keys or seed phrases.
 - TronScan API credentials are server-side configuration and must never be committed.
 - Transaction payloads are public chain data; API credentials and upstream response bodies are not exposed in error responses.
+- The application is intended for one private operator. Do not expose its API publicly without adding an access-control layer.
 
 ## Quick start
 
@@ -20,7 +21,7 @@ docker compose ps
 
 Open the API documentation at http://localhost:8000/docs. PostgreSQL starts first, Alembic migrations run as a one-shot service, then the API and polling worker start.
 
-For any non-local deployment, replace the example database password in `.env` with a strong generated secret. Do not expose PostgreSQL's port publicly.
+For any non-local deployment, replace the example database password in `.env` with a strong generated secret. Do not expose PostgreSQL's port publicly. Keep the API bound to localhost or behind a private VPN/reverse proxy until authentication is configured.
 
 ## API
 
@@ -47,19 +48,19 @@ Content-Type: application/json
 {
   "from_date": "2026-12-01T00:00:00Z",
   "to_date": "2026-12-12T23:59:59Z",
-  "page_size": 100
+  "page_size": 50
 }
 ```
 
-If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash.
+If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash. A checkpoint is advanced only after the requested interval has been fully retrieved and validated.
 
 ### Query saved transactions by time
 
 ```http
-GET /api/v1/wallets/{address}/transactions?from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z&limit=100&offset=0
+GET /api/v1/wallets/{address}/transactions?from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z&limit=50&offset=0
 ```
 
-The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 50 rows per request. TronScan's transaction-list API limits each page to 50 records and caps the requested offset range at 10,000; a single historical sync is therefore bounded to that provider window.
+The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 50 rows per request. TronScan's transaction-list API limits each page to 50 records and caps the requested offset range at 10,000. If the matching range exceeds that provider window, split the date range into smaller intervals; incomplete intervals are not marked as synchronized.
 
 ### Health
 
