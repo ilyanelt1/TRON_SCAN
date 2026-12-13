@@ -227,7 +227,6 @@ def test_transaction_details_are_fetched_and_cached() -> None:
     assert route.call_count == 1
 
 
-
 def test_lists_saved_transfers_with_asset_filter() -> None:
     with SessionLocal() as session:
         session.add(Wallet(address=VALID_ADDRESS))
