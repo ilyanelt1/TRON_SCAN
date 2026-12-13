@@ -124,6 +124,8 @@ async def synchronize_wallet(
     start = request.from_date or end - timedelta(days=settings.initial_sync_lookback_days)
     if start > end:
         raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+    if end > datetime.now(UTC):
+        raise HTTPException(status_code=422, detail="to_date must not be in the future")
 
     async with httpx.AsyncClient(
         base_url=settings.api_base_url,
