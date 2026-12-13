@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TRON_SCAN — мониторинг кошелька</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #10151d; color: #e8edf5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 18px 56px; }
+    main { max-width: 1120px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 38px); }
+    p { color: #9eacbd; }
+    .panel { background: #192330; border: 1px solid #2a394b; border-radius: 14px; padding: 20px; margin: 20px 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    label { display: block; color: #aab8c8; font-size: 13px; margin-bottom: 7px; }
+    input { width: 100%; background: #0e1722; color: #e8edf5; border: 1px solid #3b4d62; border-radius: 8px; padding: 11px; }
+    button { border: 0; border-radius: 8px; padding: 11px 16px; background: #79a7f5; color: #0c1726; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 14px; }
+    .metric { padding: 16px; border-radius: 10px; background: #101a26; }
+    .metric strong { display: block; font-size: 25px; margin-top: 5px; }
+    .muted { color: #91a1b4; font-size: 13px; }
+    #status { min-height: 22px; white-space: pre-wrap; color: #b7c8dc; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { padding: 11px 9px; border-bottom: 1px solid #2a394b; text-align: left; font-size: 13px; }
+    th { color: #aab8c8; font-weight: 600; }
+    td { overflow-wrap: anywhere; }
+    .tag { color: #9fc2ff; }
+    a { color: #9fc2ff; }
+    @media (max-width: 600px) { body { padding: 22px 12px 40px; } .panel { padding: 15px; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>TRON_SCAN</h1>
+  <p>Локальный мониторинг публичных TRON-адресов. Приватные ключи и seed-фразы не нужны.</p>
+
+  <section class="panel">
+    <div class="grid">
+      <div style="grid-column: 1 / -1">
+        <label for="address">Публичный TRON-адрес</label>
+        <input id="address" autocomplete="off" spellcheck="false" placeholder="T...">
+      </div>
+      <div>
+        <label for="from">Начало периода</label>
+        <input id="from" type="datetime-local">
+      </div>
+      <div>
+        <label for="to">Конец периода</label>
+        <input id="to" type="datetime-local">
+      </div>
+    </div>
+    <div class="actions">
+      <button id="track">Добавить кошелёк</button>
+      <button id="sync">Синхронизировать</button>
+      <button id="refresh">Обновить аналитику</button>
+      <a href="/docs" class="muted" style="align-self:center">API docs</a>
+    </div>
+    <p id="status" role="status"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Сводка переводов</h2>
+    <div id="metrics" class="grid">
+      <div class="metric"><span class="muted">Всего событий</span><strong>—</strong></div>
+      <div class="metric"><span class="muted">Входящие</span><strong>—</strong></div>
+      <div class="metric"><span class="muted">Исходящие</span><strong>—</strong></div>
+      <div class="metric"><span class="muted">Контрагенты</span><strong>—</strong></div>
+    </div>
+    <h3>Активы</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Актив</th><th>Контракт / token ID</th><th>Входящие raw</th><th>Исходящие raw</th><th>Decimals</th><th>События</th></tr></thead>
+        <tbody id="assets"><tr><td colspan="6" class="muted">Нет данных</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Последние переводы</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Время (UTC)</th><th>Актив</th><th>Направление</th><th>Контрагент</th><th>Raw amount</th><th>Tx hash</th></tr></thead>
+        <tbody id="transfers"><tr><td colspan="6" class="muted">Нет данных</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const api = async (path, options = {}) => {
+    const response = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      ...options
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Ошибка запроса: " + response.status);
+    return data;
+  };
+  const queryPeriod = () => {
+    const params = new URLSearchParams();
+    if (byId("from").value) params.set("from_date", new Date(byId("from").value).toISOString());
+    if (byId("to").value) params.set("to_date", new Date(byId("to").value).toISOString());
+    return params.toString();
+  };
+  const wallet = () => byId("address").value.trim();
+  const setStatus = (message) => { byId("status").textContent = message; };
+  const buttonBusy = (button, busy) => { button.disabled = busy; };
+
+  async function trackWallet() {
+    const address = wallet();
+    if (!address) throw new Error("Укажи публичный адрес кошелька.");
+    await api("/api/v1/wallets/" + encodeURIComponent(address) + "/track", { method: "POST" });
+    setStatus("Кошелёк добавлен в список мониторинга.");
+  }
+
+  async function syncWallet() {
+    const address = wallet();
+    if (!address) throw new Error("Укажи публичный адрес кошелька.");
+    const body = {};
+    if (byId("from").value) body.from_date = new Date(byId("from").value).toISOString();
+    if (byId("to").value) body.to_date = new Date(byId("to").value).toISOString();
+    const result = await api("/api/v1/wallets/" + encodeURIComponent(address) + "/sync", {
+      method: "POST",
+      body: JSON.stringify(body)
+    });
+    setStatus("Синхронизация завершена. Транзакций: " + result.inserted +
+      ", переводов: " + result.transfer_inserted + ".");
+    await refreshData();
+  }
+
+  function cell(row, value, className) {
+    const item = document.createElement("td");
+    item.textContent = value == null ? "—" : String(value);
+    if (className) item.className = className;
+    row.appendChild(item);
+  }
+
+  async function refreshData() {
+    const address = wallet();
+    if (!address) throw new Error("Укажи публичный адрес кошелька.");
+    const suffix = queryPeriod();
+    const separator = suffix ? "?" + suffix : "";
+    const [analytics, transfers] = await Promise.all([
+      api("/api/v1/wallets/" + encodeURIComponent(address) + "/analytics" + separator),
+      api("/api/v1/wallets/" + encodeURIComponent(address) + "/transfers?limit=50" +
+        (suffix ? "&" + suffix : ""))
+    ]);
+
+    byId("metrics").replaceChildren();
+    [
+      ["Всего событий", analytics.total_events],
+      ["Входящие", analytics.incoming_events],
+      ["Исходящие", analytics.outgoing_events],
+      ["Контрагенты", analytics.unique_counterparties]
+    ].forEach(([label, value]) => {
+      const metric = document.createElement("div");
+      metric.className = "metric";
+      const caption = document.createElement("span");
+      caption.className = "muted";
+      caption.textContent = label;
+      const strong = document.createElement("strong");
+      strong.textContent = String(value);
+      metric.append(caption, strong);
+      byId("metrics").appendChild(metric);
+    });
+
+    const assetBody = byId("assets");
+    assetBody.replaceChildren();
+    if (!analytics.assets.length) {
+      const row = assetBody.insertRow();
+      const empty = document.createElement("td");
+      empty.colSpan = 6;
+      empty.className = "muted";
+      empty.textContent = "Нет данных";
+      row.appendChild(empty);
+    } else {
+      analytics.assets.forEach((asset) => {
+        const row = assetBody.insertRow();
+        cell(row, (asset.token_symbol || asset.asset_type) + " / " + asset.asset_type);
+        cell(row, (asset.contract_address || "—") + (asset.token_id ? " / " + asset.token_id : ""));
+        cell(row, asset.incoming_amount_raw);
+        cell(row, asset.outgoing_amount_raw);
+        cell(row, asset.decimals);
+        cell(row, asset.incoming_events + asset.outgoing_events + asset.self_transfer_events);
+      });
+    }
+
+    const transferBody = byId("transfers");
+    transferBody.replaceChildren();
+    if (!transfers.transfers.length) {
+      const row = transferBody.insertRow();
+      const empty = document.createElement("td");
+      empty.colSpan = 6;
+      empty.className = "muted";
+      empty.textContent = "Нет данных за выбранный период";
+      row.appendChild(empty);
+    } else {
+      transfers.transfers.forEach((transfer) => {
+        const row = transferBody.insertRow();
+        cell(row, new Date(transfer.block_timestamp).toISOString());
+        cell(row, transfer.token_symbol || transfer.asset_type);
+        const direction = transfer.to_address === address && transfer.from_address === address
+          ? "self"
+          : transfer.to_address === address ? "in" : transfer.from_address === address ? "out" : "other";
+        cell(row, direction, "tag");
+        cell(row, direction === "in" ? transfer.from_address : transfer.to_address);
+        cell(row, transfer.amount_raw);
+        cell(row, transfer.tx_hash);
+      });
+    }
+    setStatus("Данные обновлены.");
+  }
+
+  async function run(buttonId, action) {
+    const button = byId(buttonId);
+    buttonBusy(button, true);
+    try { await action(); }
+    catch (error) { setStatus(error.message); }
+    finally { buttonBusy(button, false); }
+  }
+
+  byId("track").addEventListener("click", () => run("track", trackWallet));
+  byId("sync").addEventListener("click", () => run("sync", syncWallet));
+  byId("refresh").addEventListener("click", () => run("refresh", refreshData));
+
+  const now = new Date();
+  const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const localInputValue = (date) => {
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 16);
+  };
+  byId("from").value = localInputValue(monthAgo);
+  byId("to").value = localInputValue(now);
+</script>
+</body>
+</html>
