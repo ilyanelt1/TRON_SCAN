@@ -24,10 +24,10 @@ from app.schemas import (
     SyncResponse,
     TransactionDetailResponse,
     TransactionListResponse,
-    WalletAnalyticsResponse,
     TransactionResponse,
     TransferListResponse,
     TransferResponse,
+    WalletAnalyticsResponse,
     WalletTrackResponse,
 )
 from app.sync import sync_wallet
