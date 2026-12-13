@@ -52,7 +52,7 @@ Content-Type: application/json
 }
 ```
 
-If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash. A checkpoint is advanced only after the requested interval has been fully retrieved and validated.
+If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash. The same request also collects TRX/TRC10 transfers, TRC20/TRC721 events, and contract internal transactions into a normalized transfer table. Transaction and transfer checkpoints are stored separately and advanced only after their respective source sets complete.
 
 ### Query saved transactions by time
 
@@ -61,6 +61,22 @@ GET /api/v1/wallets/{address}/transactions?from_date=2026-12-01T00:00:00Z&to_dat
 ```
 
 The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 50 rows per request. TronScan's transaction-list API limits each page to 50 records and caps the requested offset range at 10,000. If the matching range exceeds that provider window, split the date range into smaller intervals; incomplete intervals are not marked as synchronized.
+
+### Query normalized transfers
+
+```http
+GET /api/v1/wallets/{address}/transfers?asset_type=trc20&from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z&limit=50&offset=0
+```
+
+The transfer endpoint reads locally stored transfer events and supports the asset filters `trx`, `trc10`, `trc20`, and `trc721`. Raw token quantities are preserved as strings in `amount_raw`; `decimals` is stored separately so large integer values are never rounded by floating-point conversion. Internal contract transfers are stored with `source=internal` and their underlying asset type.
+
+### Transaction details
+
+```http
+GET /api/v1/wallets/{address}/transactions/{tx_hash}/details
+```
+
+Full transaction details are fetched from TronScan on first request and cached in PostgreSQL. The transaction must already exist in the selected wallet's local transaction history.
 
 ### Health
 
