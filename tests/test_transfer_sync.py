@@ -66,10 +66,6 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "finalResult": "SUCCESS",
                         "contractRet": "SUCCESS",
                         "revert": false,
-                        "event_type": "Transfer",
-                        "finalResult": "SUCCESS",
-                        "contractRet": "SUCCESS",
-                        "revert": false,
                         "tokenInfo": {
                             "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
                             "tokenAbbr": "USDT",
