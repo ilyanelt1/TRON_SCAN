@@ -1,26 +1,32 @@
-from typing import Annotated, Any
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Path, Query
-from pydantic import BaseModel, ConfigDict
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Path, Query
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.database import get_db
+from app.repository import list_wallets, query_transactions, track_wallet
+from app.schemas import (
+    SyncRequest,
+    SyncResponse,
+    TransactionListResponse,
+    TransactionResponse,
+    WalletTrackResponse,
+)
+from app.sync import sync_wallet
 from app.tronscan import TronScanClient, TronScanError
+from app.validation import validate_tron_address
 
 app = FastAPI(
     title="TRON_SCAN API",
-    description="Read-only API for public TRON wallet transaction data.",
-    version="0.1.0",
+    description="Read-only TRON wallet transaction collection and time-range analytics.",
+    version="0.2.0",
 )
 
-
-class WalletTransactionsResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    address: str
-    total: int
-    start: int
-    limit: int
-    transactions: list[dict[str, Any]]
+WalletAddress = Annotated[str, Path(pattern=r"^T[1-9A-HJ-NP-Za-km-z]{33}$")]
 
 
 @app.get("/health/live", tags=["health"])
@@ -29,20 +35,48 @@ async def health_live() -> dict[str, str]:
 
 
 @app.get("/health/ready", tags=["health"])
-async def health_ready() -> dict[str, str]:
-    return {"status": "ready"}
+async def health_ready(session: Session = Depends(get_db)) -> dict[str, str]:
+    session.execute(text("SELECT 1"))
+    return {"status": "ready", "database": "connected"}
+
+
+@app.post("/api/v1/wallets/{address}/track", response_model=WalletTrackResponse, tags=["wallets"])
+def add_wallet(address: WalletAddress, session: Session = Depends(get_db)) -> WalletTrackResponse:
+    validate_tron_address(address)
+    wallet = track_wallet(session, address)
+    return WalletTrackResponse.model_validate(wallet)
+
+
+@app.get("/api/v1/wallets", response_model=list[WalletTrackResponse], tags=["wallets"])
+def wallets(session: Session = Depends(get_db)) -> list[WalletTrackResponse]:
+    return [WalletTrackResponse.model_validate(wallet) for wallet in list_wallets(session)]
 
 
 @app.get(
     "/api/v1/wallets/{address}/transactions",
-    response_model=WalletTransactionsResponse,
-    tags=["wallets"],
+    response_model=TransactionListResponse,
+    tags=["transactions"],
 )
-async def wallet_transactions(
-    address: Annotated[str, Path(pattern=r"^T[1-9A-HJ-NP-Za-km-z]{33}$")],
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    start: Annotated[int, Query(ge=0)] = 0,
-) -> WalletTransactionsResponse:
+def wallet_transactions(
+    address: WalletAddress,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+    session: Session = Depends(get_db),
+) -> TransactionListResponse:
+    if from_date is not None and from_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="from_date must include a timezone")
+    if to_date is not None and to_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="to_date must include a timezone")
+    if from_date is not None:
+        from_date = from_date.astimezone(UTC)
+    if to_date is not None:
+        to_date = to_date.astimezone(UTC)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    validate_tron_address(address)
     settings = get_settings()
     if limit > settings.max_page_size:
         raise HTTPException(
@@ -50,23 +84,56 @@ async def wallet_transactions(
             detail="Requested page size exceeds configured maximum",
         )
 
-    try:
-        payload = await TronScanClient(settings).get_transactions(address, limit, start)
-    except TronScanError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="Unable to retrieve wallet transactions",
-        ) from exc
-
-    transactions = payload.get("data", [])
-    total = payload.get("total", len(transactions))
-    if not isinstance(total, int):
-        total = len(transactions)
-
-    return WalletTransactionsResponse(
+    records, total = query_transactions(session, address, limit, offset, from_date, to_date)
+    return TransactionListResponse(
         address=address,
         total=total,
-        start=start,
         limit=limit,
-        transactions=transactions,
+        offset=offset,
+        from_date=from_date,
+        to_date=to_date,
+        transactions=[TransactionResponse.model_validate(record) for record in records],
+    )
+
+
+@app.post(
+    "/api/v1/wallets/{address}/sync",
+    response_model=SyncResponse,
+    tags=["transactions"],
+)
+async def synchronize_wallet(
+    address: WalletAddress,
+    request: SyncRequest,
+    session: Session = Depends(get_db),
+) -> SyncResponse:
+    validate_tron_address(address)
+    settings = get_settings()
+    end = request.to_date or datetime.now(UTC)
+    start = request.from_date or end - timedelta(days=settings.initial_sync_lookback_days)
+    if start > end:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    async with httpx.AsyncClient(
+        base_url=settings.api_base_url,
+        timeout=settings.request_timeout_seconds,
+    ) as http_client:
+        try:
+            fetched, inserted = await sync_wallet(
+                session,
+                TronScanClient(settings, http_client),
+                settings,
+                address,
+                start,
+                end,
+                min(request.page_size, settings.max_page_size),
+            )
+        except (TronScanError, RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail="Wallet synchronization failed") from exc
+
+    return SyncResponse(
+        address=address,
+        fetched=fetched,
+        inserted=inserted,
+        from_date=start,
+        to_date=end,
     )

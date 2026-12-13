@@ -1,0 +1,1 @@
+Alembic migration scripts are stored in versions/. Apply them with `alembic upgrade head`.

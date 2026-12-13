@@ -1,15 +1,61 @@
+x-app-environment: &app-environment
+  TRONSCAN_DATABASE_URL: postgresql+psycopg://tronscan:${POSTGRES_PASSWORD:-tronscan-local-only}@db:5432/tronscan
+
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: tronscan
+      POSTGRES_USER: tronscan
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tronscan-local-only}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tronscan -d tronscan"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+    env_file: .env
+    environment: *app-environment
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: .
-    env_file:
-      - .env
+    env_file: .env
+    environment: *app-environment
     ports:
-      - "8000:8000"
-    restart: unless-stopped
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+    env_file: .env
+    environment: *app-environment
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
