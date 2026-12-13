@@ -186,6 +186,25 @@ def mark_transfers_synced(
     session.commit()
 
 
+def query_transfers_for_analytics(
+    session: Session,
+    address: str,
+    from_date: datetime | None,
+    to_date: datetime | None,
+) -> list[WalletTransfer]:
+    filters = [WalletTransfer.wallet_address == address]
+    if from_date is not None:
+        filters.append(WalletTransfer.block_timestamp >= from_date)
+    if to_date is not None:
+        filters.append(WalletTransfer.block_timestamp <= to_date)
+    statement = (
+        select(WalletTransfer)
+        .where(*filters)
+        .order_by(WalletTransfer.block_timestamp.desc(), WalletTransfer.event_key)
+    )
+    return list(session.scalars(statement))
+
+
 def get_transaction(
     session: Session,
     address: str,
