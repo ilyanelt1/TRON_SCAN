@@ -58,7 +58,11 @@ def _required_amount(record: dict[str, Any], key: str, index: int) -> str:
     if isinstance(value, bool) or not isinstance(value, (int, str)):
         raise ValueError(f"TronScan transfer at index {index} has no valid {key}")
     amount = str(value)
-    if not amount.strip():
+    try:
+        numeric_amount = int(amount)
+    except ValueError as exc:
+        raise ValueError(f"TronScan transfer at index {index} has no valid {key}") from exc
+    if numeric_amount < 0:
         raise ValueError(f"TronScan transfer at index {index} has no valid {key}")
     return amount
 
@@ -173,6 +177,8 @@ def _normalize_transfer(
         if token_info_token_id != token_id:
             raise ValueError(f"TronScan internal transaction at index {index} has inconsistent token IDs")
         token_type = _required_string(token_info, "tokenType", index).lower()
+        if token_type not in {ASSET_TRC10, ASSET_TRC20, ASSET_TRC721}:
+            raise ValueError(f"TronScan internal transaction at index {index} has an unsupported token type")
         asset_type = ASSET_TRX if token_id == NATIVE_ASSET_ID else token_type
         amount_value = token_list.get("call_value")
         if amount_value is None:
