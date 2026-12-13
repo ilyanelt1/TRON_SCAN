@@ -153,7 +153,12 @@ def _normalize_transfer(
             record, "name"
         )
         unique_id = _optional_string(record, "id")
-        decimals = _required_decimals(token_info, "tokenDecimal", index)
+        if asset_type == ASSET_TRC721:
+            decimals = _optional_int(token_info, "tokenDecimal")
+            if decimals is None:
+                decimals = 0
+        else:
+            decimals = _required_decimals(token_info, "tokenDecimal", index)
     else:
         tx_hash = _required_string(record, "hash", index)
         timestamp = _timestamp(record, "timestamp", index)
@@ -173,7 +178,11 @@ def _normalize_transfer(
         amount_value = token_list.get("call_value")
         if amount_value is None:
             amount_value = record.get("call_value")
-        amount_raw = str(amount_value) if amount_value is not None else None
+        if isinstance(amount_value, bool) or not isinstance(amount_value, (int, str)):
+            raise ValueError(f"TronScan internal transaction at index {index} has no valid call_value")
+        amount_raw = str(amount_value)
+        if not amount_raw.strip():
+            raise ValueError(f"TronScan internal transaction at index {index} has no valid call_value")
         contract_address = (
             token_id
             if asset_type in {ASSET_TRC20, ASSET_TRC721} and token_id
