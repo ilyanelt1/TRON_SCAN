@@ -121,6 +121,7 @@ def save_transfers(
     dialect = session.get_bind().dialect.name
     for transfer in transfers:
         record = {"wallet_address": address, **transfer}
+        statement: Any
         if dialect == "postgresql":
             statement = (
                 pg_insert(WalletTransfer)
