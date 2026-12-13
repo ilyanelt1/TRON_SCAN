@@ -126,9 +126,7 @@ def save_transfers(
             statement = (
                 pg_insert(WalletTransfer)
                 .values(**record)
-                .on_conflict_do_nothing(
-                    index_elements=["wallet_address", "source", "event_key"]
-                )
+                .on_conflict_do_nothing(index_elements=["wallet_address", "source", "event_key"])
             )
         elif dialect == "sqlite":
             statement = (
