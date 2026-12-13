@@ -72,7 +72,12 @@ class WalletTransfer(Base):
             name="uq_wallet_transfer_event",
         ),
         Index("ix_wallet_transfers_wallet_timestamp", "wallet_address", "block_timestamp"),
-        Index("ix_wallet_transfers_wallet_asset_timestamp", "wallet_address", "asset_type", "block_timestamp"),
+        Index(
+            "ix_wallet_transfers_wallet_asset_timestamp",
+            "wallet_address",
+            "asset_type",
+            "block_timestamp",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
