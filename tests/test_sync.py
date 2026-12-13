@@ -162,3 +162,130 @@ async def test_sync_wallet_rejects_page_size_above_configuration() -> None:
             now + timedelta(seconds=1),
             6,
         )
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_range_total_above_provider_window_does_not_advance_checkpoint() -> None:
+    respx.get(f"{BASE_URL}/api/transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "rangeTotal": 10_001,
+                "total": 10_000,
+                "data": [
+                    {"hash": "one", "timestamp": 1791547200000},
+                    {"hash": "two", "timestamp": 1791547201000},
+                ],
+            },
+        )
+    )
+    settings = Settings(max_sync_pages=1)
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            with pytest.raises(RuntimeError, match="exceeds its 10,000-record"):
+                await sync_wallet(
+                    session,
+                    TronScanClient(settings, http_client),
+                    settings,
+                    ADDRESS,
+                    start,
+                    end,
+                    2,
+                )
+            wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at is None
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_capped_total_without_range_total_is_not_treated_as_complete() -> None:
+    respx.get(f"{BASE_URL}/api/transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 10_000,
+                "data": [
+                    {"hash": "one", "timestamp": 1791547200000},
+                    {"hash": "two", "timestamp": 1791547201000},
+                ],
+            },
+        )
+    )
+    settings = Settings(max_sync_pages=1)
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            with pytest.raises(RuntimeError, match="10,000-record cap"):
+                await sync_wallet(
+                    session,
+                    TronScanClient(settings, http_client),
+                    settings,
+                    ADDRESS,
+                    start,
+                    end,
+                    2,
+                )
+            wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at is None
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_malformed_transaction_does_not_advance_checkpoint() -> None:
+    respx.get(f"{BASE_URL}/api/transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={"data": [{"hash": "missing-timestamp"}]},
+        )
+    )
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            with pytest.raises(ValueError, match="valid timestamp"):
+                await sync_wallet(
+                    session,
+                    TronScanClient(Settings(), http_client),
+                    Settings(),
+                    ADDRESS,
+                    start,
+                    end,
+                    2,
+                )
+            wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at is None
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_non_object_transaction_does_not_advance_checkpoint() -> None:
+    respx.get(f"{BASE_URL}/api/transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={"data": [None]},
+        )
+    )
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            with pytest.raises(ValueError, match="malformed transaction"):
+                await sync_wallet(
+                    session,
+                    TronScanClient(Settings(), http_client),
+                    Settings(),
+                    ADDRESS,
+                    start,
+                    end,
+                    2,
+                )
+            wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at is None
