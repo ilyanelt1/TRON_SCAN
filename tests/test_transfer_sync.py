@@ -18,13 +18,13 @@ TX_HASH = "a" * 64
 @pytest.mark.asyncio
 @respx.mock
 async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
             json={
                 "total": 1,
                 "rangeTotal": 1,
-                "data": [
+                "Data": [
                     {
                         "id": "",
                         "transactionHash": TX_HASH,
@@ -128,7 +128,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -177,10 +177,10 @@ async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_does_not_advance_checkpoint_on_capped_total() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
-            json={"total": 10_000, "data": []},
+            json={"total": 10_000, "Data": []},
         )
     )
     start = datetime(2026, 10, 9, tzinfo=UTC)
