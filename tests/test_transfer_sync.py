@@ -3,11 +3,15 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 import respx
-
 from app.config import Settings
 from app.database import SessionLocal
 from app.models import Wallet, WalletTransfer
-from app.transfer_sync import sync_wallet_transfers
+from app.transfer_sync import (
+    ASSET_TRX,
+    NATIVE_ASSET_ID,
+    NATIVE_ASSET_NAME,
+    sync_wallet_transfers,
+)
 from app.tronscan import TronScanClient
 
 ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
@@ -34,7 +38,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "amount": 1_500_000,
                         "tokenName": "_",
                         "contractRet": "SUCCESS",
-                        "revert": false,
+                        "revert": False,
                         "tokenInfo": {
                             "tokenId": "_",
                             "tokenAbbr": "TRX",
@@ -65,7 +69,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "event_type": "Transfer",
                         "finalResult": "SUCCESS",
                         "contractRet": "SUCCESS",
-                        "revert": false,
+                        "revert": False,
                         "tokenInfo": {
                             "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
                             "tokenAbbr": "USDT",
@@ -86,7 +90,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "event_type": "Approval",
                         "finalResult": "SUCCESS",
                         "contractRet": "SUCCESS",
-                        "revert": false,
+                        "revert": False,
                         "tokenInfo": {
                             "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
                             "tokenAbbr": "USDT",
@@ -107,7 +111,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "event_type": "Transfer",
                         "finalResult": "FAIL",
                         "contractRet": "REVERT",
-                        "revert": true,
+                        "revert": True,
                         "tokenInfo": {
                             "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
                             "tokenAbbr": "USDT",
@@ -128,7 +132,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "event_type": "Transfer",
                         "finalResult": "SUCCESS",
                         "contractRet": "SUCCESS",
-                        "revert": false,
+                        "revert": False,
                         "tokenInfo": {
                             "tokenId": "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj",
                             "tokenAbbr": "NFT",
@@ -216,16 +220,16 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     assert {transfer.asset_type for transfer in transfers} == {"trx", "trc10", "trc20", "trc721"}
     native_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trx")
     assert native_transfer.decimals == 6
-    assert native_transfer.token_symbol == "TRX"
-    assert native_transfer.token_name == "TRON"
-    assert native_transfer.token_id == "_"
+    assert native_transfer.token_symbol == ASSET_TRX.upper()
+    assert native_transfer.token_name == NATIVE_ASSET_NAME
+    assert native_transfer.token_id == NATIVE_ASSET_ID
     internal_trc10 = next(
         transfer
         for transfer in transfers
         if transfer.source == "internal" and transfer.asset_type == "trc10"
     )
     assert internal_trc10.amount_raw == "1200"
-    assert internal_trc10.token_id == "1002000"
+    assert internal_trc10.token_id == str(1002000)
     assert internal_trc10.contract_address is None
     nft_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trc721")
     assert nft_transfer.amount_raw == "1"
@@ -255,7 +259,7 @@ async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
                         "amount": 10,
                         "tokenName": "_",
                         "contractRet": "SUCCESS",
-                        "revert": false,
+                        "revert": False,
                         "tokenInfo": {
                             "tokenId": "_",
                             "tokenAbbr": "trx",
