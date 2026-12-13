@@ -14,8 +14,8 @@ TX_HASH = "a" * 64
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_transfers_uses_trx_trc10_endpoint_and_api_key() -> None:
-    route = respx.get(f"{BASE_URL}/api/transfer").mock(
-        return_value=httpx.Response(200, json={"data": [], "rangeTotal": 0, "total": 0})
+    route = respx.get(f"{BASE_URL}/api/asset/transfer").mock(
+        return_value=httpx.Response(200, json={"Data": [], "rangeTotal": 0, "total": 0})
     )
     settings = Settings(api_key=SecretStr("server-secret"))
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
@@ -23,7 +23,7 @@ async def test_get_transfers_uses_trx_trc10_endpoint_and_api_key() -> None:
             ADDRESS, 50, 0, 1_800_000_000_000, 1_800_086_400_000
         )
 
-    assert payload["data"] == []
+    assert payload["Data"] == []
     assert route.called
     request = route.calls[0].request
     assert request.headers["TRON-PRO-API-KEY"] == "server-secret"
@@ -51,14 +51,14 @@ async def test_get_token_transfers_uses_related_address_filter() -> None:
 @respx.mock
 async def test_get_internal_transactions_accepts_data_response() -> None:
     respx.get(f"{BASE_URL}/api/internal-transaction").mock(
-        return_value=httpx.Response(200, json={"data": [{"hash": TX_HASH}]})
+        return_value=httpx.Response(200, json={"Data": [{"hash": TX_HASH}]})
     )
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         payload = await TronScanClient(Settings(), http_client).get_internal_transactions(
             ADDRESS, 20, 0, 1_800_000_000_000, 1_800_086_400_000
         )
 
-    assert payload["data"] == [{"hash": TX_HASH}]
+    assert payload["Data"] == [{"hash": TX_HASH}]
 
 
 @pytest.mark.asyncio
@@ -87,11 +87,11 @@ async def test_get_transaction_info_rejects_mismatched_hash() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_endpoint_rejects_non_list_payload() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
-        return_value=httpx.Response(200, json={"data": {"unexpected": True}})
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
+        return_value=httpx.Response(200, json={"Data": {"unexpected": True}})
     )
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
-        with pytest.raises(TronScanError, match="unexpected transfer page"):
+        with pytest.raises(TronScanError, match="unexpected asset transfer page"):
             await TronScanClient(Settings(), http_client).get_transfers(
                 ADDRESS, 10, 0, 1_800_000_000_000, 1_800_086_400_000
             )
