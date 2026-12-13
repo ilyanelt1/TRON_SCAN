@@ -235,7 +235,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     nft_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trc721")
     assert nft_transfer.amount_raw == "1"
     assert nft_transfer.decimals == 0
-    assert nft_transfer.token_id == "965650"
+    assert nft_transfer.token_id == str(965_650)
     assert nft_transfer.contract_address == "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj"
     assert wallet is not None
     assert wallet.transfers_synced_at is not None
