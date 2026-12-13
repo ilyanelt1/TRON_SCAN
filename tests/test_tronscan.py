@@ -31,6 +31,7 @@ async def test_get_transfers_uses_trx_trc10_endpoint_and_api_key() -> None:
     assert request.url.params["end_timestamp"] == "1800086400000"
     assert request.url.params["count"] == "true"
     assert request.url.params["sort"] == "-timestamp"
+    assert request.url.params["confirm"] == "0"
 
 
 @pytest.mark.asyncio
@@ -47,6 +48,7 @@ async def test_get_token_transfers_uses_related_address_filter() -> None:
     assert payload["token_transfers"] == []
     assert route.calls[0].request.url.params["relatedAddress"] == ADDRESS
     assert route.calls[0].request.url.params["start"] == "50"
+    assert route.calls[0].request.url.params["confirm"] == "0"
 
 
 @pytest.mark.asyncio
@@ -61,6 +63,9 @@ async def test_get_internal_transactions_accepts_data_response() -> None:
         )
 
     assert payload["data"] == [{"hash": TX_HASH}]
+    params = respx.calls.last.request.url.params
+    assert params["confirm"] == "0"
+    assert params["ret"] == "SUCCESS"
 
 
 @pytest.mark.asyncio
