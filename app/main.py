@@ -163,7 +163,6 @@ async def synchronize_wallet(
     )
 
 
-
 @app.get(
     "/api/v1/wallets/{address}/transactions/{tx_hash}/details",
     response_model=TransactionDetailResponse,
@@ -186,9 +185,7 @@ async def transaction_details(
             timeout=settings.request_timeout_seconds,
         ) as http_client:
             try:
-                details = await TronScanClient(settings, http_client).get_transaction_info(
-                    tx_hash
-                )
+                details = await TronScanClient(settings, http_client).get_transaction_info(tx_hash)
             except TronScanError as exc:
                 raise HTTPException(
                     status_code=502,
