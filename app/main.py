@@ -3,10 +3,12 @@ from typing import Annotated
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Path, Query
+from fastapi.responses import HTMLResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.analytics import build_wallet_analytics
+from app.dashboard import DASHBOARD_HTML
 from app.config import get_settings
 from app.database import get_db
 from app.repository import (
@@ -42,6 +44,11 @@ app = FastAPI(
 
 WalletAddress = Annotated[str, Path(pattern=r"^T[1-9A-HJ-NP-Za-km-z]{33}$")]
 TransactionHash = Annotated[str, Path(pattern=r"^[a-fA-F0-9]{64}$")]
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def dashboard() -> HTMLResponse:
+    return HTMLResponse(content=DASHBOARD_HTML)
 
 
 @app.get("/health/live", tags=["health"])
