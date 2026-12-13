@@ -280,7 +280,10 @@ async def test_sync_source_rejects_invalid_pagination_metadata(page: dict[str, o
 @pytest.mark.asyncio
 async def test_sync_source_rejects_range_over_provider_cap() -> None:
     fetcher = AsyncMock(return_value={"data": [], "total": 10_000, "rangeTotal": 10_001})
-    with (\n        SessionLocal() as session,\n        pytest.raises(RuntimeError, match="exceed the 10,000-record"),\n    ):
+    with (
+        SessionLocal() as session,
+        pytest.raises(RuntimeError, match="exceed the 10,000-record"),
+    ):
         await _sync_source(
             session,
             ADDRESS,
@@ -377,7 +380,10 @@ async def test_sync_source_rejects_inconsistent_provider_count() -> None:
 @pytest.mark.asyncio
 async def test_sync_source_does_not_checkpoint_after_short_incomplete_page() -> None:
     fetcher = AsyncMock(return_value={"data": [], "total": 2, "rangeTotal": 2})
-    with (\n        SessionLocal() as session,\n        pytest.raises(RuntimeError, match="incomplete trx_trc10 page"),\n    ):
+    with (
+        SessionLocal() as session,
+        pytest.raises(RuntimeError, match="incomplete trx_trc10 page"),
+    ):
         await _sync_source(
             session,
             ADDRESS,
@@ -397,7 +403,10 @@ async def test_sync_source_stops_after_page_limit() -> None:
     record["contractRet"] = "SUCCESS"
     record["revert"] = False
     fetcher = AsyncMock(return_value={"data": [record], "total": 2, "rangeTotal": 2})
-    with (\n        SessionLocal() as session,\n        pytest.raises(RuntimeError, match="synchronization page limit"),\n    ):
+    with (
+        SessionLocal() as session,
+        pytest.raises(RuntimeError, match="synchronization page limit"),
+    ):
         await _sync_source(
             session,
             ADDRESS,
