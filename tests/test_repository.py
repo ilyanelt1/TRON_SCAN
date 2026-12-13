@@ -36,7 +36,6 @@ def test_save_transactions_skips_malformed_items() -> None:
         assert inserted == 1
 
 
-
 def test_sync_checkpoints_never_move_backwards() -> None:
     address = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
     newest = datetime(2026, 12, 12, tzinfo=UTC)
