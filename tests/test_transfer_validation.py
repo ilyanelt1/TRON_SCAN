@@ -279,10 +279,8 @@ async def test_sync_source_rejects_invalid_pagination_metadata(page: dict[str, o
 
 @pytest.mark.asyncio
 async def test_sync_source_rejects_range_over_provider_cap() -> None:
-    fetcher = AsyncMock(
-        return_value={"data": [], "total": 10_000, "rangeTotal": 10_001}
-    )
-    with SessionLocal() as session, pytest.raises(RuntimeError, match="exceed the 10,000-record"):
+    fetcher = AsyncMock(return_value={"data": [], "total": 10_000, "rangeTotal": 10_001})
+    with (\n        SessionLocal() as session,\n        pytest.raises(RuntimeError, match="exceed the 10,000-record"),\n    ):
         await _sync_source(
             session,
             ADDRESS,
@@ -335,9 +333,7 @@ async def test_sync_source_requires_both_pagination_totals() -> None:
 
 @pytest.mark.asyncio
 async def test_sync_source_rejects_malformed_records() -> None:
-    fetcher = AsyncMock(
-        return_value={"data": [None], "total": 1, "rangeTotal": 1}
-    )
+    fetcher = AsyncMock(return_value={"data": [None], "total": 1, "rangeTotal": 1})
     with (
         SessionLocal() as session,
         pytest.raises(ValueError, match="malformed trx_trc10 record"),
@@ -360,9 +356,7 @@ async def test_sync_source_rejects_inconsistent_provider_count() -> None:
     record = trx_record()
     record["contractRet"] = "SUCCESS"
     record["revert"] = False
-    fetcher = AsyncMock(
-        return_value={"data": [record], "total": 0, "rangeTotal": 0}
-    )
+    fetcher = AsyncMock(return_value={"data": [record], "total": 0, "rangeTotal": 0})
     with (
         SessionLocal() as session,
         pytest.raises(ValueError, match="inconsistent trx_trc10 pagination"),
@@ -382,10 +376,8 @@ async def test_sync_source_rejects_inconsistent_provider_count() -> None:
 
 @pytest.mark.asyncio
 async def test_sync_source_does_not_checkpoint_after_short_incomplete_page() -> None:
-    fetcher = AsyncMock(
-        return_value={"data": [], "total": 2, "rangeTotal": 2}
-    )
-    with SessionLocal() as session, pytest.raises(RuntimeError, match="incomplete trx_trc10 page"):
+    fetcher = AsyncMock(return_value={"data": [], "total": 2, "rangeTotal": 2})
+    with (\n        SessionLocal() as session,\n        pytest.raises(RuntimeError, match="incomplete trx_trc10 page"),\n    ):
         await _sync_source(
             session,
             ADDRESS,
@@ -404,10 +396,8 @@ async def test_sync_source_stops_after_page_limit() -> None:
     record = trx_record()
     record["contractRet"] = "SUCCESS"
     record["revert"] = False
-    fetcher = AsyncMock(
-        return_value={"data": [record], "total": 2, "rangeTotal": 2}
-    )
-    with SessionLocal() as session, pytest.raises(RuntimeError, match="synchronization page limit"):
+    fetcher = AsyncMock(return_value={"data": [record], "total": 2, "rangeTotal": 2})
+    with (\n        SessionLocal() as session,\n        pytest.raises(RuntimeError, match="synchronization page limit"),\n    ):
         await _sync_source(
             session,
             ADDRESS,
