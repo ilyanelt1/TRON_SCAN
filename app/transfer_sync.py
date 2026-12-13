@@ -1,6 +1,7 @@
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from hashlib import sha256
+import json
 from math import isfinite
 from typing import Any
 
@@ -81,6 +82,39 @@ def _optional_int(record: dict[str, Any], key: str) -> int | None:
     return value
 
 
+def _provider_event_id(record: dict[str, Any]) -> str | None:
+    for key in ("id", "event_id", "eventId", "event_index", "eventIndex", "log_index", "logIndex"):
+        value = record.get(key)
+        if value is not None and str(value).strip():
+            return str(value)
+    return None
+
+
+def _successful_confirmed_record(record: dict[str, Any], index: int, source: str) -> bool:
+    confirmed = record.get("confirmed")
+    reverted = record.get("revert")
+    rejected = record.get("rejected")
+    contract_result = record.get("contractRet")
+    final_result = record.get("finalResult")
+    result = record.get("result")
+
+    for key, value in (("confirmed", confirmed), ("revert", reverted), ("rejected", rejected)):
+        if value is not None and not isinstance(value, bool):
+            raise ValueError(f"TronScan {source} record at index {index} has an invalid {key} flag")
+    for key, value in (("contractRet", contract_result), ("finalResult", final_result)):
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"TronScan {source} record at index {index} has an invalid {key}")
+    if confirmed is False or reverted is True or rejected is True:
+        return False
+    if contract_result is not None and contract_result != "SUCCESS":
+        return False
+    if final_result is not None and final_result != "SUCCESS":
+        return False
+    if isinstance(result, str) and result.upper() != "SUCCESS":
+        return False
+    return True
+
+
 def _event_key(
     source: str,
     tx_hash: str,
@@ -92,8 +126,9 @@ def _event_key(
     contract_address: str | None,
     token_id: str | None,
     amount_raw: str | None,
+    fallback_ordinal: int = 0,
 ) -> str:
-    identity = unique_id or "|".join(
+    fallback_identity = "|".join(
         (
             tx_hash,
             timestamp.isoformat(),
@@ -103,8 +138,10 @@ def _event_key(
             contract_address or "",
             token_id or "",
             amount_raw or "",
+            f"occurrence:{fallback_ordinal}",
         )
     )
+    identity = unique_id or fallback_identity
     return sha256(f"{source}|{identity}".encode()).hexdigest()
 
 
@@ -112,6 +149,7 @@ def _normalize_transfer(
     source: str,
     record: dict[str, Any],
     index: int,
+    fallback_ordinal: int = 0,
 ) -> dict[str, object]:
     token_id: str | None = None
     token_symbol: str | None = None
@@ -143,7 +181,7 @@ def _normalize_transfer(
         amount_raw = _required_amount(record, "amount", index)
         contract_address = None
         token_symbol = _required_string(token_info, "tokenAbbr", index)
-        unique_id = _optional_string(record, "id")
+        unique_id = _provider_event_id(record)
     elif source == "trc20_trc721":
         tx_hash = _required_string(record, "transaction_id", index)
         timestamp = _timestamp(record, "block_ts", index)
@@ -208,8 +246,10 @@ def _normalize_transfer(
         )
         token_symbol = _required_string(token_info, "tokenAbbr", index)
         token_name = _required_string(token_info, "tokenName", index)
-        unique_id = _optional_string(record, "internal_event_id") or _optional_string(
-            record, "internal_hash"
+        unique_id = (
+            _optional_string(record, "internal_event_id")
+            or _optional_string(record, "internal_hash")
+            or _provider_event_id(record)
         )
         decimals = _required_decimals(token_info, "tokenDecimal", index)
 
@@ -230,6 +270,7 @@ def _normalize_transfer(
         contract_address,
         token_id,
         amount_raw,
+        fallback_ordinal,
     )
     return {
         "source": source,
@@ -318,6 +359,7 @@ async def _sync_source(
     fetched = 0
     inserted = 0
     offset = 0
+    fallback_occurrences: dict[str, int] = {}
     page_limit = min(max_pages, (PROVIDER_MAX_OFFSET + page_size - 1) // page_size)
 
     for _ in range(page_limit):
@@ -361,6 +403,8 @@ async def _sync_source(
         for index, item in enumerate(records):
             if not isinstance(item, dict):
                 raise ValueError(f"TronScan returned a malformed {source} record")
+            if not _successful_confirmed_record(item, index, source):
+                continue
             if source == "trx_trc10":
                 contract_result = _required_string(item, "contractRet", index)
                 reverted = item.get("revert")
@@ -384,7 +428,22 @@ async def _sync_source(
                     continue
             source_records = _expand_internal_record(item) if source == "internal" else [item]
             for source_record in source_records:
-                normalized.append(_normalize_transfer(source, source_record, index))
+                if _provider_event_id(source_record) is not None:
+                    fallback_ordinal = 0
+                else:
+                    fingerprint = sha256(
+                        json.dumps(
+                            source_record,
+                            sort_keys=True,
+                            separators=(",", ":"),
+                            default=str,
+                        ).encode()
+                    ).hexdigest()
+                    fallback_ordinal = fallback_occurrences.get(fingerprint, 0)
+                    fallback_occurrences[fingerprint] = fallback_ordinal + 1
+                normalized.append(
+                    _normalize_transfer(source, source_record, index, fallback_ordinal)
+                )
 
         page_record_count = len(records)
         if isinstance(reported_total, int) and page_record_count > reported_total:
@@ -424,6 +483,8 @@ async def sync_wallet_transfers(
         raise ValueError("sync date range must be timezone-aware")
     if from_date > to_date:
         raise ValueError("from_date must not be later than to_date")
+    if to_date.astimezone(UTC) > datetime.now(UTC):
+        raise ValueError("to_date must not be in the future")
     if page_size < 1 or page_size > settings.max_page_size:
         raise ValueError("page_size is outside the configured bounds")
 
