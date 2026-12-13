@@ -366,6 +366,7 @@ async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
     assert inserted == 2
     assert route.call_count == 2
 
+
 @pytest.mark.asyncio
 async def test_sync_wallet_rejects_future_range() -> None:
     now = datetime.now(UTC)
