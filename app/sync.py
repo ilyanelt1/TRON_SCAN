@@ -33,6 +33,29 @@ def _validate_records(records: list[Any]) -> list[dict[str, object]]:
             raise ValueError(
                 f"TronScan transaction at index {index} has an invalid timestamp"
             ) from exc
+
+        confirmed = record.get("confirmed")
+        reverted = record.get("revert")
+        contract_result = record.get("contractRet")
+        result = record.get("result")
+        if confirmed is not None and not isinstance(confirmed, bool):
+            raise ValueError(
+                f"TronScan transaction at index {index} has an invalid confirmed flag"
+            )
+        if reverted is not None and not isinstance(reverted, bool):
+            raise ValueError(
+                f"TronScan transaction at index {index} has an invalid revert flag"
+            )
+        if contract_result is not None and not isinstance(contract_result, str):
+            raise ValueError(
+                f"TronScan transaction at index {index} has an invalid contract result"
+            )
+        if confirmed is False or reverted is True:
+            continue
+        if contract_result is not None and contract_result != "SUCCESS":
+            continue
+        if result is not None and result not in {"SUCCESS", "success"}:
+            continue
         normalized.append(record)
     return normalized
 
@@ -50,6 +73,8 @@ async def sync_wallet(
         raise ValueError("sync date range must be timezone-aware")
     if from_date > to_date:
         raise ValueError("from_date must not be later than to_date")
+    if to_date.astimezone(UTC) > datetime.now(UTC):
+        raise ValueError("to_date must not be in the future")
     if page_size < 1 or page_size > settings.max_page_size:
         raise ValueError("page_size is outside the configured bounds")
 
@@ -93,14 +118,15 @@ async def sync_wallet(
         fetched += len(normalized)
         inserted += save_transactions(session, address, normalized)
 
-        next_offset = offset + len(normalized)
+        page_record_count = len(records)
+        next_offset = offset + page_record_count
         if isinstance(range_total, int) and range_total > PROVIDER_MAX_OFFSET:
             raise RuntimeError(
                 "TronScan result exceeds its 10,000-record offset window; "
                 "split the requested time range into smaller intervals"
             )
 
-        if len(normalized) < page_size:
+        if page_record_count < page_size:
             if isinstance(reported_total, int) and next_offset < reported_total:
                 raise RuntimeError(
                     "TronScan returned an incomplete page; checkpoint was not advanced"
