@@ -11,6 +11,12 @@ from app.repository import mark_transfers_synced, save_transfers, track_wallet
 from app.tronscan import TronScanClient
 
 PROVIDER_MAX_OFFSET = 10_000
+ASSET_TRX = "trx"
+ASSET_TRC10 = "trc10"
+ASSET_TRC20 = "trc20"
+ASSET_TRC721 = "trc721"
+NATIVE_TOKEN_ID = "_"
+
 TransferFetcher = Callable[[str, int, int, int, int], Awaitable[dict[str, Any]]]
 
 
@@ -61,8 +67,9 @@ def _event_key(
     from_address: str | None,
     to_address: str | None,
     asset_type: str,
+    contract_address: str | None,
+    token_id: str | None,
     amount_raw: str | None,
-    absolute_index: int,
 ) -> str:
     identity = unique_id or "|".join(
         (
@@ -71,8 +78,9 @@ def _event_key(
             from_address or "",
             to_address or "",
             asset_type,
+            contract_address or "",
+            token_id or "",
             amount_raw or "",
-            str(absolute_index),
         )
     )
     return sha256(f"{source}|{identity}".encode()).hexdigest()
@@ -82,7 +90,6 @@ def _normalize_transfer(
     source: str,
     record: dict[str, Any],
     index: int,
-    absolute_index: int,
 ) -> dict[str, object]:
     if source == "trx_trc10":
         tx_hash = _required_string(record, "transactionHash", index)
@@ -93,7 +100,11 @@ def _normalize_transfer(
         token_type = _optional_string(token_info, "tokenType")
         raw_token_name = _optional_string(record, "tokenName")
         token_name = _optional_string(token_info, "tokenName") or raw_token_name
-        asset_type = "trx" if raw_token_name == "_" or token_type == "trx" else "trc10"
+        asset_type = (
+            ASSET_TRX
+            if raw_token_name == NATIVE_TOKEN_ID or token_type == ASSET_TRX
+            else ASSET_TRC10
+        )
         amount_raw = _optional_string(record, "amount")
         contract_address = None
         token_id = _optional_string(token_info, "tokenId")
@@ -112,7 +123,7 @@ def _normalize_transfer(
             or _optional_string(token_info, "tokenType")
             or "trc20"
         ).lower()
-        asset_type = "trc721" if token_type == "trc721" else "trc20"
+        asset_type = ASSET_TRC721 if token_type == ASSET_TRC721 else ASSET_TRC20
         amount_raw = _optional_string(record, "quant")
         contract_address = _optional_string(record, "contract_address")
         token_id = amount_raw if asset_type == "trc721" else contract_address
@@ -132,11 +143,15 @@ def _normalize_transfer(
         token_id = _optional_string(record, "token_id") or _optional_string(
             token_list, "token_id"
         )
-        token_type = _optional_string(token_info, "tokenType") or "trc10"
-        asset_type = "trx" if token_id == "_" else token_type.lower()
-        amount_value = record.get("call_value")
+        token_type = _optional_string(token_info, "tokenType") or ASSET_TRC10
+        asset_type = ASSET_TRX if token_id == NATIVE_TOKEN_ID else token_type.lower()
+        amount_value = token_list.get("call_value")
+        if amount_value is None:
+            amount_value = record.get("call_value")
         amount_raw = str(amount_value) if amount_value is not None else None
-        contract_address = token_id if token_id and token_id != "_" else None
+        contract_address = (
+            token_id if token_id and token_id != NATIVE_TOKEN_ID else None
+        )
         token_symbol = _optional_string(token_info, "tokenAbbr")
         token_name = _optional_string(token_info, "tokenName")
         unique_id = _optional_string(record, "internal_hash")
@@ -150,8 +165,9 @@ def _normalize_transfer(
         from_address,
         to_address,
         asset_type,
+        contract_address,
+        token_id,
         amount_raw,
-        absolute_index,
     )
     return {
         "source": source,
@@ -228,9 +244,7 @@ async def _sync_source(
         for index, item in enumerate(records):
             if not isinstance(item, dict):
                 raise ValueError(f"TronScan returned a malformed {source} record")
-            normalized.append(
-                _normalize_transfer(source, item, index, offset + index)
-            )
+            normalized.append(_normalize_transfer(source, item, index))
 
         if isinstance(reported_total, int) and len(normalized) > reported_total:
             raise ValueError(f"TronScan returned inconsistent {source} pagination metadata")
@@ -276,7 +290,7 @@ async def sync_wallet_transfers(
     start_timestamp = int(from_date.timestamp() * 1000)
     end_timestamp = int(to_date.timestamp() * 1000)
     sources: list[tuple[str, TransferFetcher, str]] = [
-        ("trx_trc10", client.get_transfers, "data"),
+        ("trx_trc10", client.get_transfers, "Data"),
         ("trc20_trc721", client.get_token_transfers, "token_transfers"),
         ("internal", client.get_internal_transactions, "data"),
     ]
