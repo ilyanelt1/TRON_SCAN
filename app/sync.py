@@ -1,10 +1,39 @@
 from datetime import UTC, datetime, timedelta
+from math import isfinite
+from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.repository import mark_wallet_synced, save_transactions, track_wallet
 from app.tronscan import TronScanClient
+
+
+PROVIDER_MAX_OFFSET = 10_000
+
+
+def _validate_records(records: list[Any]) -> list[dict[str, object]]:
+    normalized: list[dict[str, object]] = []
+    for index, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise ValueError(f"TronScan returned a malformed transaction at index {index}")
+        tx_hash = record.get("hash")
+        timestamp = record.get("timestamp")
+        if not isinstance(tx_hash, str) or not tx_hash.strip():
+            raise ValueError(f"TronScan transaction at index {index} has no valid hash")
+        if (
+            isinstance(timestamp, bool)
+            or not isinstance(timestamp, (int, float))
+            or not isfinite(timestamp)
+            or timestamp <= 0
+        ):
+            raise ValueError(f"TronScan transaction at index {index} has no valid timestamp")
+        try:
+            datetime.fromtimestamp(timestamp / 1000, tz=UTC)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ValueError(f"TronScan transaction at index {index} has an invalid timestamp") from exc
+        normalized.append(record)
+    return normalized
 
 
 async def sync_wallet(
@@ -27,11 +56,11 @@ async def sync_wallet(
     fetched = 0
     inserted = 0
     offset = 0
-
     page_count_limit = min(
         settings.max_sync_pages,
-        (10_000 + page_size - 1) // page_size,
+        (PROVIDER_MAX_OFFSET + page_size - 1) // page_size,
     )
+
     for _ in range(page_count_limit):
         page = await client.get_transactions(
             address=address,
@@ -43,15 +72,46 @@ async def sync_wallet(
         records = page.get("data", [])
         if not isinstance(records, list):
             raise ValueError("TronScan returned an invalid transaction page")
-        normalized = [record for record in records if isinstance(record, dict)]
+
+        normalized = _validate_records(records)
+        range_total = page.get("rangeTotal")
+        reported_total = range_total if isinstance(range_total, int) else page.get("total")
+        if reported_total is not None and (
+            isinstance(reported_total, bool)
+            or not isinstance(reported_total, int)
+            or reported_total < 0
+        ):
+            raise ValueError("TronScan returned invalid pagination metadata")
+
         fetched += len(normalized)
         inserted += save_transactions(session, address, normalized)
-        reported_total = page.get("total")
+
+        next_offset = offset + len(normalized)
+        if isinstance(range_total, int) and range_total > PROVIDER_MAX_OFFSET:
+            raise RuntimeError(
+                "TronScan result exceeds its 10,000-record offset window; "
+                "split the requested time range into smaller intervals"
+            )
+
         if len(normalized) < page_size:
+            if isinstance(reported_total, int) and next_offset < reported_total:
+                raise RuntimeError("TronScan returned an incomplete page; checkpoint was not advanced")
             break
-        if isinstance(reported_total, int) and offset + len(normalized) >= reported_total:
+
+        if isinstance(reported_total, int) and next_offset >= reported_total:
+            if reported_total >= PROVIDER_MAX_OFFSET and range_total is None:
+                raise RuntimeError(
+                    "TronScan total reached its 10,000-record cap; "
+                    "split the requested time range to verify completeness"
+                )
             break
-        offset += len(normalized)
+
+        if next_offset >= PROVIDER_MAX_OFFSET:
+            raise RuntimeError(
+                "TronScan pagination reached its 10,000-record offset limit; "
+                "split the requested time range"
+            )
+        offset = next_offset
     else:
         raise RuntimeError("sync page limit reached; narrow the requested time range")
 
