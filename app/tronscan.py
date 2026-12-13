@@ -66,7 +66,7 @@ class TronScanClient:
             params["end_timestamp"] = end_timestamp
 
         payload = await self._get_json("/api/transaction", params)
-        if not isinstance(payload.get("data", []), list):
+        if not isinstance(payload.get("data"), list):
             raise TronScanError("TronScan returned an unexpected transaction page")
         return payload
 
@@ -108,7 +108,7 @@ class TronScanClient:
             "end_timestamp": end_timestamp,
         }
         payload = await self._get_json("/api/token_trc20/transfers", params)
-        if not isinstance(payload.get("token_transfers", []), list):
+        if not isinstance(payload.get("token_transfers"), list):
             raise TronScanError("TronScan returned an unexpected token transfer page")
         return payload
 
@@ -128,11 +128,9 @@ class TronScanClient:
             "end_timestamp": end_timestamp,
         }
         payload = await self._get_json("/api/internal-transaction", params)
-        records = payload.get("data", payload.get("internal_transactions", []))
+        records = payload.get("data")
         if not isinstance(records, list):
             raise TronScanError("TronScan returned an unexpected internal transaction page")
-        if "data" not in payload and "internal_transactions" in payload:
-            payload["data"] = records
         return payload
 
     async def get_transaction_info(self, tx_hash: str) -> dict[str, Any]:
