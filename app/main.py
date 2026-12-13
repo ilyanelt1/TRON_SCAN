@@ -1,8 +1,10 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Annotated
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Path, Query
+from fastapi.responses import HTMLResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -13,6 +15,7 @@ from app.repository import (
     list_wallets,
     query_transactions,
     query_transfers,
+    query_wallet_analytics,
     save_transaction_details,
     track_wallet,
 )
@@ -21,6 +24,7 @@ from app.schemas import (
     SyncResponse,
     TransactionDetailResponse,
     TransactionListResponse,
+    WalletAnalyticsResponse,
     TransactionResponse,
     TransferListResponse,
     TransferResponse,
@@ -39,6 +43,45 @@ app = FastAPI(
 
 WalletAddress = Annotated[str, Path(pattern=r"^T[1-9A-HJ-NP-Za-km-z]{33}$")]
 TransactionHash = Annotated[str, Path(pattern=r"^[a-fA-F0-9]{64}$")]
+
+
+@app.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
+def dashboard() -> HTMLResponse:
+    dashboard_path = Path(__file__).parent / "static" / "dashboard.html"
+    return HTMLResponse(dashboard_path.read_text(encoding="utf-8"))
+
+
+@app.get(
+    "/api/v1/wallets/{address}/analytics",
+    response_model=WalletAnalyticsResponse,
+    tags=["analytics"],
+)
+def wallet_analytics(
+    address: WalletAddress,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+    session: Session = Depends(get_db),
+) -> WalletAnalyticsResponse:
+    now = datetime.now(UTC)
+    if from_date is not None and from_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="from_date must include a timezone")
+    if to_date is not None and to_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="to_date must include a timezone")
+
+    start = (
+        from_date.astimezone(UTC)
+        if from_date is not None
+        else now - timedelta(days=30)
+    )
+    end = to_date.astimezone(UTC) if to_date is not None else now
+    if start > end:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+    if end > now:
+        raise HTTPException(status_code=422, detail="to_date must not be in the future")
+
+    validate_tron_address(address)
+    analytics = query_wallet_analytics(session, address, start, end)
+    return WalletAnalyticsResponse.model_validate(analytics)
 
 
 @app.get("/health/live", tags=["health"])
