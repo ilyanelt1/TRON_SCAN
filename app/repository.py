@@ -236,8 +236,10 @@ def query_wallet_analytics(
         .order_by(WalletTransfer.block_timestamp, WalletTransfer.id)
     )
 
-    asset_key_type = tuple[str, str | None, str | None, str | None, str | None, int | None]
-    assets: dict[asset_key_type, dict[str, Any]] = {}
+    assets: dict[
+        tuple[str, str | None, str | None, str | None, str | None, int | None],
+        dict[str, Any],
+    ] = {}
     counterparties: dict[str, dict[str, int]] = {}
     total_events = 0
     incoming_events = 0
