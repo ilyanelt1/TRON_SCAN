@@ -51,5 +51,12 @@ class SyncResponse(BaseModel):
     address: str
     fetched: int
     inserted: int
+    transfer_fetched: int
+    transfer_inserted: int
     from_date: datetime
     to_date: datetime
+
+
+class TransactionDetailResponse(BaseModel):
+    tx_hash: str
+    details: dict[str, object]
