@@ -76,12 +76,25 @@ def save_transactions(
     return inserted
 
 
+def _checkpoint_is_behind(current: datetime | None, candidate: datetime) -> bool:
+    if current is None:
+        return True
+    current_utc = current.replace(tzinfo=UTC) if current.tzinfo is None else current.astimezone(UTC)
+    candidate_utc = (
+        candidate.replace(tzinfo=UTC) if candidate.tzinfo is None else candidate.astimezone(UTC)
+    )
+    return candidate_utc > current_utc
+
+
 def mark_wallet_synced(session: Session, address: str, synced_through: datetime) -> None:
     wallet = session.get(Wallet, address)
     if wallet is None:
         raise ValueError("wallet must be tracked before updating its synchronization checkpoint")
-    wallet.last_synced_at = synced_through
-    session.commit()
+    if _checkpoint_is_behind(wallet.last_synced_at, synced_through):
+        wallet.last_synced_at = synced_through
+        session.commit()
+
+
 
 
 def query_transactions(
@@ -151,8 +164,9 @@ def mark_transfers_synced(
     wallet = session.get(Wallet, address)
     if wallet is None:
         raise ValueError("wallet must be tracked before updating its transfer checkpoint")
-    wallet.transfers_synced_at = synced_through
-    session.commit()
+    if _checkpoint_is_behind(wallet.transfers_synced_at, synced_through):
+        wallet.transfers_synced_at = synced_through
+        session.commit()
 
 
 def get_transaction(
