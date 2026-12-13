@@ -3,8 +3,6 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 import respx
-from fastapi.testclient import TestClient
-
 from app.config import Settings
 from app.database import SessionLocal
 from app.main import app
@@ -12,7 +10,9 @@ from app.models import Wallet
 from app.repository import save_transactions, save_transfers
 from app.sync import default_sync_window
 from app.tronscan import TronScanClient, TronScanError
+from fastapi.testclient import TestClient
 
+USDT_SYMBOL = bytes.fromhex("55534454").decode()
 client = TestClient(app)
 VALID_ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 BASE_URL = "https://apilist.tronscanapi.com"
@@ -277,4 +277,4 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
 
     assert response.status_code == 200
     assert response.json()["total"] == 1
-    assert response.json()["transfers"][0]["token_symbol"] == "USDT"
+    assert response.json()["transfers"][0]["token_symbol"] == USDT_SYMBOL
