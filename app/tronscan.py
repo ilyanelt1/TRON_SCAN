@@ -59,6 +59,7 @@ class TronScanClient:
             "start": start,
             "sort": "-timestamp",
             "count": "true",
+            "confirm": "0",
         }
         if start_timestamp is not None:
             params["start_timestamp"] = start_timestamp
@@ -86,6 +87,7 @@ class TronScanClient:
             "count": "true",
             "start_timestamp": start_timestamp,
             "end_timestamp": end_timestamp,
+            "confirm": "0",
         }
         payload = await self._get_json("/api/transfer", params)
         if not isinstance(payload.get("data"), list):
@@ -106,6 +108,7 @@ class TronScanClient:
             "start": start,
             "start_timestamp": start_timestamp,
             "end_timestamp": end_timestamp,
+            "confirm": "0",
         }
         payload = await self._get_json("/api/token_trc20/transfers", params)
         if not isinstance(payload.get("token_transfers"), list):
@@ -126,6 +129,8 @@ class TronScanClient:
             "start": start,
             "start_timestamp": start_timestamp,
             "end_timestamp": end_timestamp,
+            "confirm": "0",
+            "ret": "SUCCESS",
         }
         payload = await self._get_json("/api/internal-transaction", params)
         records = payload.get("data")
