@@ -134,7 +134,7 @@ async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
             json={
                 "total": 1,
                 "rangeTotal": 1,
-                "data": [
+                "Data": [
                     {
                         "id": "transfer-1",
                         "transactionHash": TX_HASH,
