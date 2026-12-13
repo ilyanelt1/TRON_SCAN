@@ -132,12 +132,28 @@ def test_expand_internal_record_builds_fallback_event_identity() -> None:
 
 def test_expand_internal_record_rejects_non_object_event() -> None:
     with pytest.raises(ValueError, match="malformed valueInfoList item"):
-        _expand_internal_record({"valueInfoList": [None]})
+        _expand_internal_record(
+            {
+                "hash": "a" * 64,
+                "timestamp": NOW_MS,
+                "from": ADDRESS,
+                "to": OTHER_ADDRESS,
+                "valueInfoList": [None],
+            }
+        )
 
 
 def test_expand_internal_record_rejects_missing_token_info() -> None:
     with pytest.raises(ValueError, match="no tokenInfo"):
-        _expand_internal_record({"valueInfoList": [{"callValue": 1}]})
+        _expand_internal_record(
+            {
+                "hash": "a" * 64,
+                "timestamp": NOW_MS,
+                "from": ADDRESS,
+                "to": OTHER_ADDRESS,
+                "valueInfoList": [{"callValue": 1}],
+            }
+        )
 
 
 def test_expand_internal_record_rejects_invalid_call_value() -> None:
