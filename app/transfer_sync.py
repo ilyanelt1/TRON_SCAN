@@ -233,6 +233,9 @@ async def _sync_source(
                 _normalize_transfer(source, item, index, offset + index)
             )
 
+        if isinstance(reported_total, int) and len(normalized) > reported_total:
+            raise ValueError(f"TronScan returned inconsistent {source} pagination metadata")
+
         fetched += len(normalized)
         inserted += save_transfers(session, address, normalized)
         next_offset = offset + len(normalized)
