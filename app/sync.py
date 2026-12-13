@@ -98,14 +98,15 @@ async def sync_wallet(
         fetched += len(normalized)
         inserted += save_transactions(session, address, normalized)
 
-        next_offset = offset + len(normalized)
+        page_record_count = len(records)
+        next_offset = offset + page_record_count
         if isinstance(range_total, int) and range_total > PROVIDER_MAX_OFFSET:
             raise RuntimeError(
                 "TronScan result exceeds its 10,000-record offset window; "
                 "split the requested time range into smaller intervals"
             )
 
-        if len(normalized) < page_size:
+        if page_record_count < page_size:
             if isinstance(reported_total, int) and next_offset < reported_total:
                 raise RuntimeError(
                     "TronScan returned an incomplete page; checkpoint was not advanced"
