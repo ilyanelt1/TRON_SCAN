@@ -327,7 +327,6 @@ async def test_transfer_sync_does_not_advance_checkpoint_on_capped_total() -> No
     assert wallet.transfers_synced_at is None
 
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_keeps_identical_events_as_distinct_rows() -> None:
