@@ -363,7 +363,10 @@ async def test_sync_source_rejects_inconsistent_provider_count() -> None:
     fetcher = AsyncMock(
         return_value={"data": [record], "total": 0, "rangeTotal": 0}
     )
-    with SessionLocal() as session, pytest.raises(ValueError, match="inconsistent trx_trc10 pagination"):
+    with (
+        SessionLocal() as session,
+        pytest.raises(ValueError, match="inconsistent trx_trc10 pagination"),
+    ):
         await _sync_source(
             session,
             ADDRESS,
