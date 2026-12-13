@@ -196,6 +196,55 @@ def _normalize_transfer(
     }
 
 
+def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
+    value_info_list = record.get("valueInfoList")
+    if not isinstance(value_info_list, list) or not value_info_list:
+        return [record]
+
+    base_hash = _optional_string(record, "internal_hash")
+    if base_hash is None:
+        base_hash = "|".join(
+            (
+                _required_string(record, "hash", 0),
+                str(record.get("timestamp", "")),
+                str(record.get("from", "")),
+                str(record.get("to", "")),
+            )
+        )
+
+    original_token_list = _nested_dict(record, "token_list")
+    expanded: list[dict[str, Any]] = []
+    for index, value_info in enumerate(value_info_list):
+        if not isinstance(value_info, dict):
+            raise ValueError(
+                f"TronScan internal transaction has malformed valueInfoList item {index}"
+            )
+        token_info = _nested_dict(value_info, "tokenInfo")
+        token_id = (
+            _optional_string(token_info, "tokenId")
+            or _optional_string(original_token_list, "token_id")
+            or _optional_string(record, "token_id")
+        )
+        call_value = value_info.get("callValue")
+        if isinstance(call_value, bool) or not isinstance(call_value, (int, str)):
+            raise ValueError(
+                f"TronScan internal transaction has invalid callValue at index {index}"
+            )
+
+        expanded_record = dict(record)
+        expanded_record["internal_hash"] = f"{base_hash}:value:{index}"
+        expanded_record["token_id"] = token_id
+        expanded_record["token_list"] = {
+            "token_id": token_id,
+            "call_value": call_value,
+            "tokenInfo": token_info,
+        }
+        expanded_record["selected_value_info"] = value_info
+        expanded.append(expanded_record)
+
+    return expanded
+
+
 async def _sync_source(
     session: Session,
     address: str,
@@ -248,12 +297,18 @@ async def _sync_source(
                 f"{source} total reached the 10,000-record cap; "
                 "split the requested time range to verify completeness"
             )
+        if range_total is None or total is None:
+            raise ValueError(f"TronScan returned incomplete {source} pagination metadata")
 
         normalized: list[dict[str, object]] = []
         for index, item in enumerate(records):
             if not isinstance(item, dict):
                 raise ValueError(f"TronScan returned a malformed {source} record")
-            normalized.append(_normalize_transfer(source, item, index))
+            source_records = (
+                _expand_internal_record(item) if source == "internal" else [item]
+            )
+            for source_record in source_records:
+                normalized.append(_normalize_transfer(source, source_record, index))
 
         if isinstance(reported_total, int) and len(normalized) > reported_total:
             raise ValueError(f"TronScan returned inconsistent {source} pagination metadata")
