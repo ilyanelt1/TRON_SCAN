@@ -1,0 +1,12 @@
+title = "TRON_SCAN secret scanning"
+
+# This exact public TRON token contract address was mistakenly placed in a
+# historical test fixture under token_id. It is not an API key or credential.
+# Keep the exception limited to that single commit, file, and exact line.
+[[allowlists]]
+description = "Historical public USDT contract-address fixture (not a secret)"
+condition = "AND"
+commits = ["06f21dd99070d7cbc616e4a8a5a0f713596a86a4"]
+paths = ['''tests/test_wallets\.py''']
+regexTarget = "line"
+regexes = ['''"token_id": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"''']
