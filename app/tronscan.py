@@ -82,11 +82,13 @@ class TronScanClient:
             "address": address,
             "limit": limit,
             "start": start,
+            "sort": "-timestamp",
+            "count": "true",
             "start_timestamp": start_timestamp,
             "end_timestamp": end_timestamp,
         }
-        payload = await self._get_json("/api/asset/transfer", params)
-        if not isinstance(payload.get("Data"), list):
+        payload = await self._get_json("/api/transfer", params)
+        if not isinstance(payload.get("data"), list):
             raise TronScanError("TronScan returned an unexpected asset transfer page")
         return payload
 
