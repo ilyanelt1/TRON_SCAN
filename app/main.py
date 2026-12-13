@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from pathlib import Path as FilePath
 from typing import Annotated
 
 import httpx
@@ -47,7 +47,7 @@ TransactionHash = Annotated[str, Path(pattern=r"^[a-fA-F0-9]{64}$")]
 
 @app.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
 def dashboard() -> HTMLResponse:
-    dashboard_path = Path(__file__).parent / "static" / "dashboard.html"
+    dashboard_path = FilePath(__file__).parent / "static" / "dashboard.html"
     return HTMLResponse(dashboard_path.read_text(encoding="utf-8"))
 
 
