@@ -1,3 +1,4 @@
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, localcontext
 
@@ -7,6 +8,20 @@ from app.schemas import (
     AnalyticsCounterpartySummary,
     WalletAnalyticsResponse,
 )
+
+
+@dataclass(slots=True)
+class _AssetAccumulator:
+    asset_type: str
+    contract_address: str | None
+    token_id: str | None
+    token_symbol: str | None
+    token_name: str | None
+    decimals: int | None
+    inbound_count: int = 0
+    outbound_count: int = 0
+    inbound_amount: Decimal = field(default_factory=Decimal)
+    outbound_amount: Decimal = field(default_factory=Decimal)
 
 
 def _format_amount(value: Decimal) -> str:
@@ -25,7 +40,7 @@ def build_wallet_analytics(
 ) -> WalletAnalyticsResponse:
     assets: dict[
         tuple[str, str | None, str | None, str | None],
-        dict[str, object],
+        _AssetAccumulator,
     ] = {}
     counterparties: dict[str, int] = {}
     total_transfers = 0
@@ -52,18 +67,14 @@ def build_wallet_analytics(
         )
         accumulator = assets.setdefault(
             key,
-            {
-                "asset_type": transfer.asset_type,
-                "contract_address": transfer.contract_address,
-                "token_id": transfer.token_id,
-                "token_symbol": transfer.token_symbol,
-                "token_name": transfer.token_name,
-                "decimals": transfer.decimals,
-                "inbound_count": 0,
-                "outbound_count": 0,
-                "inbound_amount": Decimal(0),
-                "outbound_amount": Decimal(0),
-            },
+            _AssetAccumulator(
+                asset_type=transfer.asset_type,
+                contract_address=transfer.contract_address,
+                token_id=transfer.token_id,
+                token_symbol=transfer.token_symbol,
+                token_name=transfer.token_name,
+                decimals=transfer.decimals,
+            ),
         )
 
         amount = Decimal(0)
@@ -79,48 +90,36 @@ def build_wallet_analytics(
                     amount = raw_amount.scaleb(-decimals)
 
         if is_inbound:
-            accumulator["inbound_count"] = int(accumulator["inbound_count"]) + 1
-            accumulator["inbound_amount"] = (
-                Decimal(accumulator["inbound_amount"]) + amount
-            )
+            accumulator.inbound_count += 1
+            accumulator.inbound_amount += amount
         if is_outbound:
-            accumulator["outbound_count"] = int(accumulator["outbound_count"]) + 1
-            accumulator["outbound_amount"] = (
-                Decimal(accumulator["outbound_amount"]) + amount
-            )
+            accumulator.outbound_count += 1
+            accumulator.outbound_amount += amount
 
-        counterparty = (
-            transfer.from_address if is_inbound else transfer.to_address
-        )
+        counterparty = transfer.from_address if is_inbound else transfer.to_address
         if counterparty and counterparty != address:
             counterparties[counterparty] = counterparties.get(counterparty, 0) + 1
 
     asset_summaries = [
         AnalyticsAssetSummary(
-            asset_type=str(item["asset_type"]),
-            contract_address=(
-                str(item["contract_address"])
-                if item["contract_address"] is not None
-                else None
-            ),
-            token_id=str(item["token_id"]) if item["token_id"] is not None else None,
-            token_symbol=(
-                str(item["token_symbol"]) if item["token_symbol"] is not None else None
-            ),
-            token_name=str(item["token_name"]) if item["token_name"] is not None else None,
-            decimals=int(item["decimals"]) if item["decimals"] is not None else None,
-            inbound_count=int(item["inbound_count"]),
-            outbound_count=int(item["outbound_count"]),
-            inbound_amount=_format_amount(Decimal(item["inbound_amount"])),
-            outbound_amount=_format_amount(Decimal(item["outbound_amount"])),
+            asset_type=item.asset_type,
+            contract_address=item.contract_address,
+            token_id=item.token_id,
+            token_symbol=item.token_symbol,
+            token_name=item.token_name,
+            decimals=item.decimals,
+            inbound_count=item.inbound_count,
+            outbound_count=item.outbound_count,
+            inbound_amount=_format_amount(item.inbound_amount),
+            outbound_amount=_format_amount(item.outbound_amount),
         )
         for item in sorted(
             assets.values(),
             key=lambda value: (
-                str(value["asset_type"]),
-                str(value["contract_address"] or ""),
-                str(value["token_id"] or ""),
-                str(value["token_symbol"] or ""),
+                value.asset_type,
+                value.contract_address or "",
+                value.token_id or "",
+                value.token_symbol or "",
             ),
         )
     ]
