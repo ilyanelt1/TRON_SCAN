@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from app.models import Wallet, WalletTransaction
+from app.models import Wallet, WalletTransaction, WalletTransfer
 
 
 def track_wallet(session: Session, address: str) -> Wallet:
@@ -106,3 +106,74 @@ def query_transactions(
         .offset(offset)
     )
     return list(session.scalars(statement)), session.scalar(count_statement) or 0
+
+
+def save_transfers(
+    session: Session,
+    address: str,
+    transfers: list[dict[str, object]],
+) -> int:
+    if session.get(Wallet, address) is None:
+        session.add(Wallet(address=address, is_active=True))
+        session.flush()
+
+    inserted = 0
+    dialect = session.get_bind().dialect.name
+    for transfer in transfers:
+        record = {"wallet_address": address, **transfer}
+        if dialect == "postgresql":
+            statement = (
+                pg_insert(WalletTransfer)
+                .values(**record)
+                .on_conflict_do_nothing(
+                    index_elements=["wallet_address", "source", "event_key"]
+                )
+            )
+        elif dialect == "sqlite":
+            statement = (
+                sqlite_insert(WalletTransfer)
+                .values(**record)
+                .on_conflict_do_nothing(
+                    index_elements=["wallet_address", "source", "event_key"]
+                )
+            )
+        else:
+            raise RuntimeError(f"unsupported database dialect: {dialect}")
+        result = session.execute(statement)
+        inserted += int(getattr(result, "rowcount", 0) or 0)
+
+    session.commit()
+    return inserted
+
+
+def mark_transfers_synced(
+    session: Session,
+    address: str,
+    synced_through: datetime,
+) -> None:
+    wallet = session.get(Wallet, address)
+    if wallet is None:
+        raise ValueError("wallet must be tracked before updating its transfer checkpoint")
+    wallet.transfers_synced_at = synced_through
+    session.commit()
+
+
+def get_transaction(
+    session: Session,
+    address: str,
+    tx_hash: str,
+) -> WalletTransaction | None:
+    statement = select(WalletTransaction).where(
+        WalletTransaction.wallet_address == address,
+        WalletTransaction.tx_hash == tx_hash,
+    )
+    return session.scalar(statement)
+
+
+def save_transaction_details(
+    session: Session,
+    transaction: WalletTransaction,
+    details: dict[str, object],
+) -> None:
+    transaction.details_data = details
+    session.commit()
