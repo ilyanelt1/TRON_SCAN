@@ -88,3 +88,39 @@ class TransferListResponse(BaseModel):
     from_date: datetime | None
     to_date: datetime | None
     transfers: list[TransferResponse]
+
+
+
+class AssetAnalyticsResponse(BaseModel):
+    asset_type: str
+    contract_address: str | None
+    token_id: str | None
+    token_symbol: str | None
+    token_name: str | None
+    decimals: int | None
+    incoming_amount_raw: str
+    outgoing_amount_raw: str
+    incoming_events: int
+    outgoing_events: int
+    self_transfer_events: int
+    amounts_complete: bool
+
+
+class CounterpartyAnalyticsResponse(BaseModel):
+    address: str
+    events: int
+    incoming_events: int
+    outgoing_events: int
+
+
+class WalletAnalyticsResponse(BaseModel):
+    address: str
+    from_date: datetime
+    to_date: datetime
+    total_events: int
+    incoming_events: int
+    outgoing_events: int
+    self_transfer_events: int
+    unique_counterparties: int
+    assets: list[AssetAnalyticsResponse]
+    counterparties: list[CounterpartyAnalyticsResponse]
