@@ -150,11 +150,15 @@ def _normalize_transfer(
             amount_value = record.get("call_value")
         amount_raw = str(amount_value) if amount_value is not None else None
         contract_address = (
-            token_id if token_id and token_id != NATIVE_TOKEN_ID else None
+            token_id
+            if asset_type in {ASSET_TRC20, ASSET_TRC721} and token_id
+            else None
         )
         token_symbol = _optional_string(token_info, "tokenAbbr")
         token_name = _optional_string(token_info, "tokenName")
-        unique_id = _optional_string(record, "internal_hash")
+        unique_id = _optional_string(record, "internal_event_id") or _optional_string(
+            record, "internal_hash"
+        )
         decimals = _optional_int(token_info, "tokenDecimal")
 
     if asset_type == ASSET_TRX:
@@ -232,7 +236,7 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
             )
 
         expanded_record = dict(record)
-        expanded_record["internal_hash"] = f"{base_hash}:value:{index}"
+        expanded_record["internal_event_id"] = f"{base_hash}:value:{index}"
         expanded_record["token_id"] = token_id
         expanded_record["token_list"] = {
             "token_id": token_id,
