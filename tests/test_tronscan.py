@@ -1,10 +1,9 @@
 import httpx
 import pytest
 import respx
-from pydantic import SecretStr
-
 from app.config import Settings
 from app.tronscan import TronScanClient, TronScanError
+from pydantic import SecretStr
 
 BASE_URL = "https://apilist.tronscanapi.com"
 ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
