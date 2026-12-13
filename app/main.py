@@ -12,6 +12,7 @@ from app.repository import (
     get_transaction,
     list_wallets,
     query_transactions,
+    query_transfers,
     save_transaction_details,
     track_wallet,
 )
@@ -21,6 +22,8 @@ from app.schemas import (
     TransactionDetailResponse,
     TransactionListResponse,
     TransactionResponse,
+    TransferListResponse,
+    TransferResponse,
     WalletTrackResponse,
 )
 from app.sync import sync_wallet
@@ -196,3 +199,61 @@ async def transaction_details(
         details = transaction.details_data
 
     return TransactionDetailResponse(tx_hash=tx_hash, details=details)
+
+
+
+@app.get(
+    "/api/v1/wallets/{address}/transfers",
+    response_model=TransferListResponse,
+    tags=["transfers"],
+)
+def wallet_transfers(
+    address: WalletAddress,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    asset_type: Annotated[
+        str | None,
+        Query(pattern=r"^(trx|trc10|trc20|trc721)$"),
+    ] = None,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+    session: Session = Depends(get_db),
+) -> TransferListResponse:
+    if from_date is not None and from_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="from_date must include a timezone")
+    if to_date is not None and to_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="to_date must include a timezone")
+    if from_date is not None:
+        from_date = from_date.astimezone(UTC)
+    if to_date is not None:
+        to_date = to_date.astimezone(UTC)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    validate_tron_address(address)
+    settings = get_settings()
+    if limit > settings.max_page_size:
+        raise HTTPException(
+            status_code=422,
+            detail="Requested page size exceeds configured maximum",
+        )
+
+    records, total = query_transfers(
+        session,
+        address,
+        limit,
+        offset,
+        from_date,
+        to_date,
+        asset_type,
+    )
+    return TransferListResponse(
+        address=address,
+        total=total,
+        limit=limit,
+        offset=offset,
+        asset_type=asset_type,
+        from_date=from_date,
+        to_date=to_date,
+        transfers=[TransferResponse.model_validate(record) for record in records],
+    )
