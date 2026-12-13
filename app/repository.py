@@ -220,3 +220,137 @@ def query_transfers(
         .offset(offset)
     )
     return list(session.scalars(statement)), session.scalar(count_statement) or 0
+
+
+
+def query_wallet_analytics(
+    session: Session,
+    address: str,
+    from_date: datetime,
+    to_date: datetime,
+) -> dict[str, object]:
+    statement = (
+        select(WalletTransfer)
+        .where(
+            WalletTransfer.wallet_address == address,
+            WalletTransfer.block_timestamp >= from_date,
+            WalletTransfer.block_timestamp <= to_date,
+        )
+        .order_by(WalletTransfer.block_timestamp, WalletTransfer.id)
+    )
+
+    assets: dict[tuple[str, str | None, str | None, str | None, str | None, int | None], dict[str, Any]] = {}
+    counterparties: dict[str, dict[str, int]] = {}
+    total_events = 0
+    incoming_events = 0
+    outgoing_events = 0
+    self_transfer_events = 0
+
+    for transfer in session.scalars(statement).yield_per(1000):
+        total_events += 1
+        is_incoming = transfer.to_address == address and transfer.from_address != address
+        is_outgoing = transfer.from_address == address and transfer.to_address != address
+        is_self_transfer = transfer.from_address == address and transfer.to_address == address
+
+        key = (
+            transfer.asset_type,
+            transfer.contract_address,
+            transfer.token_id,
+            transfer.token_symbol,
+            transfer.token_name,
+            transfer.decimals,
+        )
+        asset = assets.setdefault(
+            key,
+            {
+                "asset_type": transfer.asset_type,
+                "contract_address": transfer.contract_address,
+                "token_id": transfer.token_id,
+                "token_symbol": transfer.token_symbol,
+                "token_name": transfer.token_name,
+                "decimals": transfer.decimals,
+                "incoming_amount_raw": 0,
+                "outgoing_amount_raw": 0,
+                "incoming_events": 0,
+                "outgoing_events": 0,
+                "self_transfer_events": 0,
+                "amounts_complete": True,
+            },
+        )
+
+        amount_raw = transfer.amount_raw
+        amount: int | None = None
+        if amount_raw is not None:
+            try:
+                amount = int(amount_raw)
+            except ValueError:
+                asset["amounts_complete"] = False
+        else:
+            asset["amounts_complete"] = False
+
+        if is_incoming:
+            incoming_events += 1
+            asset["incoming_events"] += 1
+            if amount is not None:
+                asset["incoming_amount_raw"] += amount
+            counterparty = transfer.from_address
+            if counterparty:
+                counts = counterparties.setdefault(
+                    counterparty,
+                    {"events": 0, "incoming_events": 0, "outgoing_events": 0},
+                )
+                counts["events"] += 1
+                counts["incoming_events"] += 1
+        elif is_outgoing:
+            outgoing_events += 1
+            asset["outgoing_events"] += 1
+            if amount is not None:
+                asset["outgoing_amount_raw"] += amount
+            counterparty = transfer.to_address
+            if counterparty:
+                counts = counterparties.setdefault(
+                    counterparty,
+                    {"events": 0, "incoming_events": 0, "outgoing_events": 0},
+                )
+                counts["events"] += 1
+                counts["outgoing_events"] += 1
+        elif is_self_transfer:
+            self_transfer_events += 1
+            asset["self_transfer_events"] += 1
+
+    asset_rows = sorted(
+        assets.values(),
+        key=lambda item: (
+            str(item["asset_type"]),
+            str(item["token_symbol"] or ""),
+            str(item["contract_address"] or ""),
+            str(item["token_id"] or ""),
+        ),
+    )
+    counterparty_rows = [
+        {"address": counterparty, **counts}
+        for counterparty, counts in sorted(
+            counterparties.items(),
+            key=lambda item: (-item[1]["events"], item[0]),
+        )[:20]
+    ]
+
+    return {
+        "address": address,
+        "from_date": from_date,
+        "to_date": to_date,
+        "total_events": total_events,
+        "incoming_events": incoming_events,
+        "outgoing_events": outgoing_events,
+        "self_transfer_events": self_transfer_events,
+        "unique_counterparties": len(counterparties),
+        "assets": [
+            {
+                **asset,
+                "incoming_amount_raw": str(asset["incoming_amount_raw"]),
+                "outgoing_amount_raw": str(asset["outgoing_amount_raw"]),
+            }
+            for asset in asset_rows
+        ],
+        "counterparties": counterparty_rows,
+    }
