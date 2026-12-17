@@ -135,3 +135,11 @@ python -m app.worker
 ## Quality gates
 
 CI checks Ruff linting and formatting, strict mypy typing, pytest branch coverage (minimum 85%), Bandit, pip-audit, YAML lint, Docker image build, Compose configuration, PostgreSQL migration upgrade/downgrade/re-upgrade, and secret scanning. The CI suite mocks TronScan network responses; validate API quota and live response compatibility in staging before production. The importer is not yet a substitute for a full NFT inventory index: generic TRC721 records without a token ID remain identifiable by contract and transaction only.
+
+
+## MVP release checklist
+
+The acceptance gate for the first personal-use release is documented in
+[docs/release-checklist.md](docs/release-checklist.md). Do not tag `0.0.1a` based on CI alone:
+the live TronScan smoke check, real-wallet comparison and isolated PostgreSQL restore test are
+manual release gates.
