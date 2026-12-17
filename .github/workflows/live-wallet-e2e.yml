@@ -1,0 +1,55 @@
+name: Live wallet end-to-end verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      wallet_address:
+        description: Public TRON address you control or have permission to inspect
+        required: true
+        type: string
+      days:
+        description: Look-back interval in days (1-365)
+        required: false
+        default: "30"
+        type: string
+      page_size:
+        description: Page size (1-50)
+        required: false
+        default: "50"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  live-wallet-e2e:
+    name: Synchronize a real wallet twice using isolated SQLite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - name: Run real-wallet E2E verification
+        env:
+          WALLET_ADDRESS: ${{ inputs.wallet_address }}
+          LOOKBACK_DAYS: ${{ inputs.days }}
+          PAGE_SIZE: ${{ inputs.page_size }}
+          TRONSCAN_API_KEY: ${{ secrets.TRONSCAN_API_KEY }}
+        run: |
+          mkdir -p artifacts
+          python -m scripts.tronscan_e2e "$WALLET_ADDRESS" \
+            --days "$LOOKBACK_DAYS" --page-size "$PAGE_SIZE" \
+            | tee artifacts/live-wallet-e2e.json
+      - name: Upload redacted E2E report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-wallet-e2e-report
+          path: artifacts/live-wallet-e2e.json
+          if-no-files-found: ignore
+          retention-days: 7
