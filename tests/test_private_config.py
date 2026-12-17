@@ -25,9 +25,7 @@ def test_wildcard_bind_is_rejected_even_with_strong_password() -> None:
 
 
 def test_public_bind_address_is_rejected() -> None:
-    errors = validate_private_config(
-        {"API_BIND_ADDRESS": "8.8.8.8", "POSTGRES_PASSWORD": "a" * 64}
-    )
+    errors = validate_private_config({"API_BIND_ADDRESS": "8.8.8.8", "POSTGRES_PASSWORD": "a" * 64})
 
     assert errors
     assert "private-network" in errors[0]
@@ -44,9 +42,7 @@ def test_private_interface_requires_a_strong_database_password() -> None:
 
 def test_private_interface_accepts_long_generated_password() -> None:
     assert (
-        validate_private_config(
-            {"API_BIND_ADDRESS": "10.10.0.5", "POSTGRES_PASSWORD": "f" * 64}
-        )
+        validate_private_config({"API_BIND_ADDRESS": "10.10.0.5", "POSTGRES_PASSWORD": "f" * 64})
         == []
     )
 
