@@ -157,7 +157,7 @@ def _normalize_transfer(
         if not token_info:
             raise ValueError(f"TronScan transfer at index {index} has no tokenInfo")
         asset_type = ASSET_TRC721 if token_type == ASSET_TRC721 else ASSET_TRC20
-        amount_raw = _required_string(record, "quant", index)
+        amount_raw = _required_amount(record, "quant", index)
         contract_address = _required_string(record, "contract_address", index)
         token_contract_id = _required_string(token_info, "tokenId", index)
         if token_contract_id != contract_address:
@@ -209,11 +209,7 @@ def _normalize_transfer(
             raise ValueError(
                 f"TronScan internal transaction at index {index} has no valid call_value"
             )
-        amount_raw = str(amount_value)
-        if not amount_raw.strip():
-            raise ValueError(
-                f"TronScan internal transaction at index {index} has no valid call_value"
-            )
+        amount_raw = _required_amount({"call_value": amount_value}, "call_value", index)
         contract_address = (
             token_id if asset_type in {ASSET_TRC20, ASSET_TRC721} and token_id else None
         )
