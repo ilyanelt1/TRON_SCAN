@@ -20,10 +20,24 @@ if [[ ! -f "$backup_path" || ! -s "$backup_path" ]]; then
   exit 1
 fi
 
+container_backup_path="/tmp/tronscan-restore-$$.dump"
+services_stopped=0
+
+cleanup() {
+  docker compose -f "$COMPOSE_FILE" exec -T db rm -f "$container_backup_path" \
+    > /dev/null 2>&1 || true
+  if [[ "$services_stopped" -eq 1 ]]; then
+    docker compose -f "$COMPOSE_FILE" start api worker > /dev/null || true
+  fi
+}
+trap cleanup EXIT
+
 docker compose -f "$COMPOSE_FILE" exec -T db pg_isready -U tronscan -d tronscan \
   > /dev/null
-docker compose -f "$COMPOSE_FILE" exec -T db pg_restore --list \
-  < "$backup_path" > /dev/null
+docker compose -f "$COMPOSE_FILE" cp "$backup_path" "db:$container_backup_path" \
+  > /dev/null
+docker compose -f "$COMPOSE_FILE" exec -T db \
+  pg_restore --list "$container_backup_path" > /dev/null
 
 if [[ "$confirm" -ne 1 ]]; then
   printf 'WARNING: this will replace database objects in the TRON_SCAN database.\n'
@@ -34,23 +48,16 @@ if [[ "$confirm" -ne 1 ]]; then
   fi
 fi
 
-services_stopped=0
-restart_services() {
-  if [[ "$services_stopped" -eq 1 ]]; then
-    docker compose -f "$COMPOSE_FILE" start api worker > /dev/null || true
-  fi
-}
-trap restart_services EXIT
-
 services_stopped=1
 docker compose -f "$COMPOSE_FILE" stop api worker
 
 docker compose -f "$COMPOSE_FILE" exec -T db \
   pg_restore --single-transaction --clean --if-exists --no-owner --no-acl \
-  --username=tronscan --dbname=tronscan < "$backup_path"
+  --username=tronscan --dbname=tronscan "$container_backup_path"
 
 docker compose -f "$COMPOSE_FILE" start api worker
 services_stopped=0
+cleanup
 trap - EXIT
 
 printf 'Database restored from: %s\n' "$backup_path"
