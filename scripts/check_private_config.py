@@ -19,7 +19,9 @@ def validate_private_config(values: Mapping[str, str | None]) -> list[str]:
 
     if address.is_unspecified:
         return ["API_BIND_ADDRESS must not be a wildcard address (0.0.0.0 or ::)"]
-    if not address.is_loopback and not address.is_private:
+    if not address.is_loopback and (
+        not address.is_private or address.is_reserved or address.is_link_local or address.is_multicast
+    ):
         return ["API_BIND_ADDRESS must be loopback or a private-network IP address"]
 
     if not address.is_loopback:
