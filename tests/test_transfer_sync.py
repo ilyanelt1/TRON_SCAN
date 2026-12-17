@@ -427,8 +427,6 @@ async def test_transfer_sync_skips_unconfirmed_internal_records() -> None:
     assert inserted == 0
     assert count == 0
 
-
-
 def test_trc20_normalization_rejects_non_integer_raw_quant() -> None:
     record = {
         "transaction_id": TX_HASH,
