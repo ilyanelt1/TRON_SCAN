@@ -56,7 +56,8 @@ Explicitly out of scope:
 - [ ] Confirm PostgreSQL is not published to the host/network.
 - [ ] Replace example credentials before any non-local deployment; never commit `.env`.
 - [ ] Verify readiness and liveness endpoints.
-- [ ] Create a database backup and restore it into an isolated empty test database.
+- [ ] Confirm the CI PostgreSQL backup/restore integration job passed on the release commit.
+- [ ] Create a real deployment backup and verify a restore into an isolated database before upgrading the live instance.
 - [ ] Verify that tracked wallets, transactions, transfers and checkpoints are present after restore.
 - [ ] Confirm logs do not reveal API credentials or secrets.
 

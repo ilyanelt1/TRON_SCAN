@@ -72,3 +72,16 @@ The check rejects wildcard binds and globally routable IP addresses. A non-loopb
 interface bind also requires a database password of at least 32 characters. PostgreSQL remains
 internal to the Compose network and has no published host port. This does not add API
 authentication: keep access restricted to trusted private network clients.
+
+
+## Automated backup/restore integration test
+
+Every CI run also starts an isolated PostgreSQL 17 Compose stack, applies the current Alembic
+migrations, seeds one wallet plus a transaction, transfer and both sync checkpoints, and creates a
+backup with the same scripts used by an operator. CI then deletes the wallet (including its
+dependent records), restores the archive, and verifies that the wallet, details, transfer and
+checkpoints are back and that the API/worker service containers have restarted.
+
+This integration test uses a disposable database and never connects to a developer's or deployed
+TRON_SCAN database. It complements, but does not replace, keeping off-host backups for a real
+deployment.
