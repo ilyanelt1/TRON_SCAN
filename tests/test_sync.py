@@ -382,7 +382,6 @@ async def test_sync_wallet_rejects_future_range() -> None:
         )
 
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_sync_stops_at_short_page_when_provider_count_disagrees() -> None:
