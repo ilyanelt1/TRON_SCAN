@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.config import Settings
 from app.models import Base, WalletTransfer
@@ -22,10 +25,6 @@ from app.repository import query_wallet_analytics
 from app.transfer_sync import sync_wallet_transfers
 from app.tronscan import TronScanClient
 from app.validation import is_valid_tron_address
-
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 DEFAULT_ADDRESS = "TF7iL6mj17cMV6PefnAHLdz5uj8AXebU8p"
 EXPECTED_TOTALS = {
