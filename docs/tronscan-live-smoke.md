@@ -1,0 +1,60 @@
+# TronScan live API smoke check
+
+The normal CI suite intentionally mocks TronScan. This keeps builds reproducible and avoids
+rate limits or outages in a third-party service. Run this opt-in check manually from a machine
+that can reach TronScan before accepting a release.
+
+The check makes up to five read-only requests, validates the response envelope and the fields
+consumed by the importer, and prints counts only. It never writes to PostgreSQL or stores response
+bodies. If at least one confirmed transaction is returned, it also checks that the transaction
+details endpoint returns the requested hash.
+
+## Run
+
+Use Python 3.14 and install the project dependencies:
+
+```bash
+python -m pip install -r requirements-dev.txt
+cp .env.example .env
+```
+
+Set `TRONSCAN_API_KEY` in the local `.env` file when you have a key. The key is optional for
+the check but TronScan may apply stricter quotas without one. Never commit `.env`.
+
+Run the check with a public TRON address:
+
+```bash
+python -m scripts.tronscan_smoke TYourPublicTronAddress
+```
+
+Optional parameters:
+
+```bash
+python -m scripts.tronscan_smoke TYourPublicTronAddress --days 14 --limit 5
+```
+
+A successful run reports one result for each supported endpoint:
+
+- `/api/transaction` — transaction list;
+- `/api/transfer` — TRX/TRC10 transfer list;
+- `/api/token_trc20/transfers` — TRC20/TRC721 transfer list;
+- `/api/internal-transaction` — internal transaction list;
+- `/api/transaction-info` — transaction details, when the first endpoint returned a record.
+
+The check validates the fields currently read by this project, not every optional field returned by
+TronScan. Empty arrays are valid responses. A schema mismatch or HTTP error fails the command;
+inspect the endpoint documentation and update the importer and its fixtures before retrying.
+
+## Pagination facts verified against TronScan docs
+
+The current endpoint documentation describes `start + limit <= 10000`, a maximum page size of
+50, and both `total` and `rangeTotal` response counters for the transaction, TRX/TRC10,
+TRC20/TRC721, and internal-transaction endpoints. The service must not treat a capped result as
+a complete history; narrow the time range instead.
+
+References:
+
+- [Transaction list](https://docs.tronscan.org/en/api/transactions-and-transfers/transaction-list)
+- [TRX and TRC10 transfers](https://mcpdoc.tronscan.org/en/api/transactions-and-transfers/trx-trc10-transfers)
+- [TRC20 and TRC721 transfers](https://docs.tronscan.org/en/api/transactions-and-transfers/token-trc20-transfers)
+- [Internal transactions](https://docs.tronscan.org/en/api/transactions-and-transfers/internal-transaction)
