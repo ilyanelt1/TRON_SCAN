@@ -416,10 +416,10 @@ async def test_sync_stops_at_short_page_when_provider_count_disagrees() -> None:
                 2,
             )
             wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at is not None
+            assert wallet.last_synced_at.replace(tzinfo=UTC) == end
 
     assert fetched == 2
     assert inserted == 2
     assert route.call_count == 2
-    assert wallet is not None
-    assert wallet.last_synced_at is not None
-    assert wallet.last_synced_at.replace(tzinfo=UTC) == end
