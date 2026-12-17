@@ -13,7 +13,7 @@ import httpx
 from fastapi import HTTPException
 
 from app.config import Settings
-from app.tronscan import TronScanClient
+from app.tronscan import TronScanClient, TronScanError
 from app.validation import validate_tron_address
 
 
@@ -210,7 +210,7 @@ def main() -> None:
     try:
         validate_tron_address(args.address)
         report = asyncio.run(run_smoke(args.address, args.days, args.limit))
-    except (HTTPException, httpx.HTTPError, ValueError) as exc:
+    except (HTTPException, TronScanError, httpx.HTTPError, ValueError) as exc:
         parser.exit(1, f"Smoke check failed: {exc}\n")
 
     print(json.dumps(report, indent=2, sort_keys=True))
