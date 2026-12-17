@@ -193,7 +193,9 @@ jobs:
               || '|' ||
               (SELECT details_data->>'detail' FROM wallet_transactions WHERE tx_hash = 'backup-probe-tx');")"
           test "$result" = "true|true|true|1|1|preserve-me"
-          docker compose -f compose.backup-test.yaml ps --status running api worker
+          services="$(docker compose -f compose.backup-test.yaml ps --status running --services)"
+          grep -Fxq "api" <<< "$services"
+          grep -Fxq "worker" <<< "$services"
       - name: Tear down disposable stack
         if: always()
         run: docker compose -f compose.backup-test.yaml down --volumes --remove-orphans
