@@ -54,3 +54,21 @@ After a successful restore:
 A database dump contains wallet addresses and locally collected transaction data. Protect it as
 private operational data, restrict access, and encrypt it when storing it off the host. Never put
 backup files or database credentials in Git.
+
+
+## Deployment configuration safety
+
+Before using a private VPN/interface address for the API, generate a unique database password and
+validate the Compose environment:
+
+```bash
+openssl rand -hex 32
+# Put the generated value in POSTGRES_PASSWORD in .env.
+chmod 600 .env
+python -m scripts.check_private_config --env-file .env
+```
+
+The check rejects wildcard binds and globally routable IP addresses. A non-loopback private
+interface bind also requires a database password of at least 32 characters. PostgreSQL remains
+internal to the Compose network and has no published host port. This does not add API
+authentication: keep access restricted to trusted private network clients.
