@@ -110,6 +110,10 @@ Configuration is available through `.env`:
 | `TRONSCAN_MAX_SYNC_PAGES` | 200 | Safety cap per synchronization |
 | `TRONSCAN_MAX_PAGE_SIZE` | 50 | Maximum API page size |
 
+## Database backups
+
+Create and restore PostgreSQL backups with the scripts in `scripts/`. See the [backup and restore guide](docs/backup-restore.md) before restoring a database.
+
 ## Local development
 
 Use Python 3.14:
