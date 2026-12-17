@@ -35,3 +35,13 @@ counts equal to zero, stored record counts, and `idempotency: passed`.
 This is a manual live integration check, not a GitHub Actions job: provider downtime and rate
 limits must not make ordinary CI flaky. Save the report with the release test record, but do not
 publish full wallet addresses or raw provider payloads.
+
+
+## Provider pagination caveats
+
+TronScan may return unreliable count metadata for some address/time-filter combinations. In
+particular, `totalHitsAccurate=false` and `total=-1` / `rangeTotal=-1` mean the counters are
+unavailable, not that the endpoint failed. The importer continues using the actual page length.
+A short page terminates pagination; if its count disagrees with the reported total, the importer
+emits a warning. A full page continues by offset, and the 10,000-record safety limit still blocks
+an incomplete checkpoint.
