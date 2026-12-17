@@ -2,7 +2,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from hashlib import sha256
 
-from sqlalchemy import Engine, text
+from sqlalchemy import text
+from sqlalchemy.engine import Connection, Engine
 
 
 class SyncAlreadyRunning(Exception):
@@ -10,20 +11,21 @@ class SyncAlreadyRunning(Exception):
 
 
 def _wallet_lock_id(address: str) -> int:
-    digest = sha256(f"tron-scan:wallet-sync:{address}".encode("utf-8")).digest()
+    digest = sha256(f"tron-scan:wallet-sync:{address}".encode()).digest()
     return int.from_bytes(digest[:8], byteorder="big", signed=True)
 
 
 @contextmanager
-def wallet_sync_lock(engine: Engine, address: str) -> Iterator[None]:
+def wallet_sync_lock(bind: Engine | Connection, address: str) -> Iterator[None]:
     """Hold a PostgreSQL session-level advisory lock for one wallet sync."""
+    engine: Engine = bind.engine if isinstance(bind, Connection) else bind
     if engine.dialect.name != "postgresql":
         yield
         return
 
     lock_id = _wallet_lock_id(address)
     with engine.connect() as connection:
-        acquired = connection.execute(
+        acquired: bool = connection.execute(
             text("SELECT pg_try_advisory_lock(:lock_id)"),
             {"lock_id": lock_id},
         ).scalar_one()
