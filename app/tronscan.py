@@ -25,7 +25,7 @@ class TronScanClient:
         params: dict[str, str | int | bool],
     ) -> dict[str, Any]:
         headers: dict[str, str] = {"Accept": "application/json"}
-        if self._settings.api_key is not None:
+        if self._settings.api_key is not None and self._settings.api_key.get_secret_value():
             headers["TRON-PRO-API-KEY"] = self._settings.api_key.get_secret_value()
 
         retries = self._settings.request_max_retries
