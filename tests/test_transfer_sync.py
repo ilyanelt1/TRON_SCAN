@@ -10,6 +10,7 @@ from app.transfer_sync import (
     ASSET_TRX,
     NATIVE_ASSET_ID,
     NATIVE_ASSET_NAME,
+    _normalize_transfer,
     sync_wallet_transfers,
 )
 from app.tronscan import TronScanClient
@@ -425,3 +426,52 @@ async def test_transfer_sync_skips_unconfirmed_internal_records() -> None:
     assert fetched == 0
     assert inserted == 0
     assert count == 0
+
+
+
+def test_trc20_normalization_rejects_non_integer_raw_quant() -> None:
+    record = {
+        "transaction_id": TX_HASH,
+        "block_ts": 1_791_547_201_000,
+        "from_address": ADDRESS,
+        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+        "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+        "quant": "1.25",
+        "contract_type": "trc20",
+        "event_type": "Transfer",
+        "tokenInfo": {
+            "tokenId": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+            "tokenAbbr": "USDT",
+            "tokenName": "Tether USD",
+            "tokenDecimal": 6,
+            "tokenType": "trc20",
+        },
+    }
+
+    with pytest.raises(ValueError, match="no valid quant"):
+        _normalize_transfer("trc20_trc721", record, 0)
+
+
+@pytest.mark.parametrize("call_value", ["not-a-number", "-1", "1.5", True])
+def test_internal_normalization_rejects_invalid_raw_call_value(call_value: object) -> None:
+    record = {
+        "hash": TX_HASH,
+        "timestamp": 1_791_547_201_000,
+        "from": ADDRESS,
+        "to": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+        "token_id": "1002000",
+        "token_list": {
+            "token_id": "1002000",
+            "call_value": call_value,
+            "tokenInfo": {
+                "tokenId": "1002000",
+                "tokenAbbr": "FOO",
+                "tokenName": "Foo Token",
+                "tokenDecimal": 0,
+                "tokenType": "trc10",
+            },
+        },
+    }
+
+    with pytest.raises(ValueError, match="no valid call_value"):
+        _normalize_transfer("internal", record, 0)
