@@ -1,6 +1,7 @@
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from hashlib import sha256
+import logging
 from math import isfinite
 from typing import Any
 
@@ -20,6 +21,19 @@ NATIVE_ASSET_ID = chr(95)
 NATIVE_ASSET_NAME = bytes.fromhex("54524f4e").decode()
 
 TransferFetcher = Callable[[str, int, int, int, int], Awaitable[dict[str, Any]]]
+logger = logging.getLogger(__name__)
+
+
+def _optional_count(value: object, field_name: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
+    if value == -1:
+        return None
+    if value < 0:
+        raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
+    return value
 
 
 def _required_string(record: dict[str, Any], key: str, index: int) -> str:
@@ -340,16 +354,12 @@ async def _sync_source(
         if not isinstance(records, list):
             raise ValueError(f"TronScan returned an invalid {source} page")
 
-        range_total = page.get("rangeTotal")
-        total = page.get("total")
-        if range_total is not None and (
-            isinstance(range_total, bool) or not isinstance(range_total, int) or range_total < 0
-        ):
-            raise ValueError(f"TronScan returned invalid {source} rangeTotal")
-        if total is not None and (
-            isinstance(total, bool) or not isinstance(total, int) or total < 0
-        ):
-            raise ValueError(f"TronScan returned invalid {source} total")
+        if page.get("totalHitsAccurate") is False:
+            range_total = None
+            total = None
+        else:
+            range_total = _optional_count(page.get("rangeTotal"), f"{source} rangeTotal")
+            total = _optional_count(page.get("total"), f"{source} total")
         reported_total = range_total if range_total is not None else total
 
         if range_total is not None and range_total > PROVIDER_MAX_OFFSET:
@@ -362,8 +372,13 @@ async def _sync_source(
                 f"{source} total reached the 10,000-record cap; "
                 "split the requested time range to verify completeness"
             )
-        if range_total is None or total is None:
-            raise ValueError(f"TronScan returned incomplete {source} pagination metadata")
+        if range_total is None and total is None:
+            logger.warning(
+                "provider_pagination_counts_unavailable source=%s address=%s; "
+                "using returned page length",
+                source,
+                address,
+            )
 
         normalized: list[dict[str, object]] = []
         for index, item in enumerate(records):
@@ -396,8 +411,15 @@ async def _sync_source(
         next_offset = offset + page_record_count
 
         if page_record_count < page_size:
-            if isinstance(reported_total, int) and next_offset < reported_total:
-                raise RuntimeError(f"TronScan returned an incomplete {source} page")
+            if reported_total is not None and next_offset != reported_total:
+                logger.warning(
+                    "provider_pagination_count_mismatch source=%s address=%s "
+                    "reported_total=%s records_read=%s; stopping at short page",
+                    source,
+                    address,
+                    reported_total,
+                    next_offset,
+                )
             break
         if isinstance(reported_total, int) and next_offset >= reported_total:
             break
