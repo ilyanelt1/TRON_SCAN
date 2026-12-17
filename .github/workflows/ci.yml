@@ -31,7 +31,7 @@ jobs:
       - run: ruff format --check .
       - name: Validate shell scripts
         run: bash -n scripts/backup_postgres.sh scripts/restore_postgres.sh
-      - run: yamllint .github/workflows compose.yaml
+      - run: yamllint .github/workflows compose.yaml compose.backup-test.yaml
       - uses: rhysd/actionlint@v1.7.7
 
   typecheck:
@@ -107,6 +107,96 @@ jobs:
         env:
           TRONSCAN_DATABASE_URL: postgresql+psycopg://tronscan:tronscan-test@localhost:5432/tronscan
         run: python -m pytest tests/test_sync_lock_postgres.py
+
+
+  backup-restore:
+    name: PostgreSQL backup and restore integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build application image for disposable test services
+        run: docker build --tag tron-scan:backup-test .
+      - name: Start isolated PostgreSQL 17 stack
+        run: docker compose -f compose.backup-test.yaml up -d --wait
+      - name: Apply migrations
+        run: docker compose -f compose.backup-test.yaml run --rm api alembic upgrade head
+      - name: Seed wallet, transaction, transfer and checkpoints
+        run: |
+          docker compose -f compose.backup-test.yaml exec -T db psql \
+            --username=tronscan --dbname=tronscan --set=ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO wallets (
+            address, is_active, last_synced_at, transfers_synced_at
+          ) VALUES (
+            'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
+            TRUE,
+            '2026-12-17T08:00:00+00:00',
+            '2026-12-17T09:00:00+00:00'
+          );
+          INSERT INTO wallet_transactions (
+            wallet_address, tx_hash, block_timestamp, raw_data, details_data
+          ) VALUES (
+            'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
+            'backup-probe-tx',
+            '2026-12-17T08:30:00+00:00',
+            '{"source":"backup-restore-ci"}',
+            '{"detail":"preserve-me"}'
+          );
+          INSERT INTO wallet_transfers (
+            wallet_address, source, asset_type, event_key, tx_hash,
+            block_timestamp, amount_raw, raw_data
+          ) VALUES (
+            'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',
+            'trc20_trc721',
+            'trc20',
+            'backup-probe-event',
+            'backup-probe-tx',
+            '2026-12-17T08:30:00+00:00',
+            '1234500',
+            '{"source":"backup-restore-ci"}'
+          );
+          SQL
+      - name: Create and validate backup archive
+        env:
+          COMPOSE_FILE: compose.backup-test.yaml
+        run: |
+          bash scripts/backup_postgres.sh /tmp/tronscan-backup-test.dump
+          test "$(stat -c '%a' /tmp/tronscan-backup-test.dump)" = "600"
+          if bash scripts/backup_postgres.sh /tmp/tronscan-backup-test.dump; then
+            echo "Backup script unexpectedly overwrote an existing archive." >&2
+            exit 1
+          fi
+      - name: Remove test data after backup
+        run: |
+          docker compose -f compose.backup-test.yaml exec -T db psql \
+            --username=tronscan --dbname=tronscan --set=ON_ERROR_STOP=1 \
+            --command="DELETE FROM wallets WHERE address = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';"
+          test "$(docker compose -f compose.backup-test.yaml exec -T db psql -At \
+            --username=tronscan --dbname=tronscan --command="SELECT count(*) FROM wallets;")" = "0"
+      - name: Restore archive and restart services
+        env:
+          COMPOSE_FILE: compose.backup-test.yaml
+        run: bash scripts/restore_postgres.sh --yes /tmp/tronscan-backup-test.dump
+      - name: Verify restored wallet data and service state
+        run: |
+          result="$(docker compose -f compose.backup-test.yaml exec -T db psql -At -F '|' \
+            --username=tronscan --dbname=tronscan --set=ON_ERROR_STOP=1 \
+            --command="SELECT
+              (SELECT is_active::text FROM wallets WHERE address = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb')
+              || '|' ||
+              (SELECT last_synced_at IS NOT NULL FROM wallets WHERE address = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb')::text
+              || '|' ||
+              (SELECT transfers_synced_at IS NOT NULL FROM wallets WHERE address = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb')::text
+              || '|' ||
+              (SELECT count(*) FROM wallet_transactions WHERE tx_hash = 'backup-probe-tx')::text
+              || '|' ||
+              (SELECT count(*) FROM wallet_transfers WHERE event_key = 'backup-probe-event')::text
+              || '|' ||
+              (SELECT details_data->>'detail' FROM wallet_transactions WHERE tx_hash = 'backup-probe-tx');")"
+          test "$result" = "true|true|true|1|1|preserve-me"
+          docker compose -f compose.backup-test.yaml ps --status running api worker
+      - name: Tear down disposable stack
+        if: always()
+        run: docker compose -f compose.backup-test.yaml down --volumes --remove-orphans
 
   security:
     name: Security and dependency audit
