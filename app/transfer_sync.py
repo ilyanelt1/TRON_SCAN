@@ -29,8 +29,6 @@ def _optional_count(value: object, field_name: str) -> int | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
-    if value == -1:
-        return None
     if value < 0:
         raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
     return value
@@ -360,6 +358,8 @@ async def _sync_source(
         else:
             range_total = _optional_count(page.get("rangeTotal"), f"{source} rangeTotal")
             total = _optional_count(page.get("total"), f"{source} total")
+            if range_total is None or total is None:
+                raise ValueError(f"TronScan returned incomplete {source} pagination metadata")
         reported_total = range_total if range_total is not None else total
 
         if range_total is not None and range_total > PROVIDER_MAX_OFFSET:
