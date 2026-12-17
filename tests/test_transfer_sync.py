@@ -650,9 +650,9 @@ async def test_transfer_sync_accepts_inaccurate_internal_pagination_counts() -> 
                 10,
             )
             wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.transfers_synced_at is not None
+            assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
 
     assert fetched == 0
     assert inserted == 0
-    assert wallet is not None
-    assert wallet.transfers_synced_at is not None
-    assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
