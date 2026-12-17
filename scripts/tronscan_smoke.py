@@ -10,11 +10,11 @@ from math import isfinite
 from typing import Any
 
 import httpx
-from fastapi import HTTPException
 
 from app.config import Settings
 from app.tronscan import TronScanClient, TronScanError
 from app.validation import validate_tron_address
+from fastapi import HTTPException
 
 
 def _is_positive_timestamp(value: object) -> bool:
