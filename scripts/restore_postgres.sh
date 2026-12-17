@@ -22,7 +22,7 @@ fi
 
 docker compose -f "$COMPOSE_FILE" exec -T db pg_isready -U tronscan -d tronscan \
   > /dev/null
-docker compose -f "$COMPOSE_FILE" exec -T db pg_restore --list - \
+docker compose -f "$COMPOSE_FILE" exec -T db pg_restore --list \
   < "$backup_path" > /dev/null
 
 if [[ "$confirm" -ne 1 ]]; then
@@ -47,7 +47,7 @@ docker compose -f "$COMPOSE_FILE" stop api worker
 
 docker compose -f "$COMPOSE_FILE" exec -T db \
   pg_restore --single-transaction --clean --if-exists --no-owner --no-acl \
-  --username=tronscan --dbname=tronscan - < "$backup_path"
+  --username=tronscan --dbname=tronscan < "$backup_path"
 
 docker compose -f "$COMPOSE_FILE" start api worker
 services_stopped=0
