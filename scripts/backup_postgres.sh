@@ -13,7 +13,14 @@ fi
 
 mkdir -p -- "$(dirname -- "$backup_path")"
 temporary_path="${backup_path}.tmp.$$"
-trap 'rm -f -- "$temporary_path"' EXIT
+container_validation_path="/tmp/tronscan-backup-validate-$$.dump"
+
+cleanup() {
+  docker compose -f "$COMPOSE_FILE" exec -T db rm -f "$container_validation_path" \
+    > /dev/null 2>&1 || true
+  rm -f -- "$temporary_path"
+}
+trap cleanup EXIT
 
 docker compose -f "$COMPOSE_FILE" exec -T db \
   pg_dump --format=custom --no-owner --no-acl --username=tronscan --dbname=tronscan \
@@ -24,11 +31,14 @@ if [[ ! -s "$temporary_path" ]]; then
   exit 1
 fi
 
-docker compose -f "$COMPOSE_FILE" exec -T db pg_restore --list \
-  < "$temporary_path" > /dev/null
+docker compose -f "$COMPOSE_FILE" cp "$temporary_path" "db:$container_validation_path" \
+  > /dev/null
+docker compose -f "$COMPOSE_FILE" exec -T db \
+  pg_restore --list "$container_validation_path" > /dev/null
 
 chmod 600 "$temporary_path"
 mv -- "$temporary_path" "$backup_path"
 trap - EXIT
+cleanup
 
 printf 'Backup saved: %s\n' "$backup_path"
