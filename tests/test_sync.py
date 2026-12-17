@@ -380,3 +380,45 @@ async def test_sync_wallet_rejects_future_range() -> None:
             now + timedelta(minutes=1),
             10,
         )
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_sync_stops_at_short_page_when_provider_count_disagrees() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction")
+    route.side_effect = [
+        httpx.Response(
+            200,
+            json={
+                "total": 7,
+                "rangeTotal": 7,
+                "data": [
+                    {"hash": "first", "timestamp": 1791547200000},
+                    {"hash": "second", "timestamp": 1791547201000},
+                ],
+            },
+        ),
+        httpx.Response(200, json={"total": 7, "rangeTotal": 7, "data": []}),
+    ]
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            fetched, inserted = await sync_wallet(
+                session,
+                TronScanClient(Settings(), http_client),
+                Settings(),
+                ADDRESS,
+                start,
+                end,
+                2,
+            )
+            wallet = session.get(Wallet, ADDRESS)
+            assert wallet is not None
+            assert wallet.last_synced_at is not None
+            assert wallet.last_synced_at.replace(tzinfo=UTC) == end
+
+    assert fetched == 2
+    assert inserted == 2
+    assert route.call_count == 2

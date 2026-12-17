@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from typing import Any
@@ -10,6 +11,17 @@ from app.status import is_confirmed_successful
 from app.tronscan import TronScanClient
 
 PROVIDER_MAX_OFFSET = 10_000
+logger = logging.getLogger(__name__)
+
+
+def _optional_count(value: object, field_name: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
+    if value < 0:
+        raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
+    return value
 
 
 def _validate_records(records: list[Any]) -> list[dict[str, object]]:
@@ -80,14 +92,13 @@ async def sync_wallet(
             raise ValueError("TronScan returned an invalid transaction page")
 
         normalized = _validate_records(records)
-        range_total = page.get("rangeTotal")
-        reported_total = range_total if isinstance(range_total, int) else page.get("total")
-        if reported_total is not None and (
-            isinstance(reported_total, bool)
-            or not isinstance(reported_total, int)
-            or reported_total < 0
-        ):
-            raise ValueError("TronScan returned invalid pagination metadata")
+        if page.get("totalHitsAccurate") is False:
+            range_total = None
+            reported_total = None
+        else:
+            range_total = _optional_count(page.get("rangeTotal"), "rangeTotal")
+            total = _optional_count(page.get("total"), "total")
+            reported_total = range_total if range_total is not None else total
 
         if range_total is None and reported_total == PROVIDER_MAX_OFFSET:
             raise RuntimeError(
@@ -107,9 +118,14 @@ async def sync_wallet(
             )
 
         if page_record_count < page_size:
-            if isinstance(reported_total, int) and next_offset < reported_total:
-                raise RuntimeError(
-                    "TronScan returned an incomplete page; checkpoint was not advanced"
+            if reported_total is not None and next_offset != reported_total:
+                logger.warning(
+                    "provider_pagination_count_mismatch source=transactions "
+                    "address=%s reported_total=%s records_read=%s; "
+                    "stopping at short page",
+                    address,
+                    reported_total,
+                    next_offset,
                 )
             break
 
