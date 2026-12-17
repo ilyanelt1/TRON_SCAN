@@ -358,7 +358,10 @@ async def _sync_source(
         else:
             range_total = _optional_count(page.get("rangeTotal"), f"{source} rangeTotal")
             total = _optional_count(page.get("total"), f"{source} total")
-            if range_total is None or total is None:
+            if (
+                (range_total is None or total is None)
+                and not (range_total is None and total == PROVIDER_MAX_OFFSET)
+            ):
                 raise ValueError(f"TronScan returned incomplete {source} pagination metadata")
         reported_total = range_total if range_total is not None else total
 
