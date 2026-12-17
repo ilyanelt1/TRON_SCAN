@@ -12,3 +12,4 @@ htmlcov/
 coverage.xml
 build/
 dist/
+backups/
