@@ -57,7 +57,8 @@ async def run_worker() -> None:
                             )
                             logger.info(
                                 "wallet_sync_complete address=%s transactions_fetched=%s "
-                                "transactions_inserted=%s transfers_fetched=%s transfers_inserted=%s",
+                                "transactions_inserted=%s transfers_fetched=%s "
+                                "transfers_inserted=%s",
                                 wallet.address,
                                 fetched,
                                 inserted,
@@ -65,7 +66,10 @@ async def run_worker() -> None:
                                 transfer_inserted,
                             )
                     except SyncAlreadyRunning:
-                        logger.info("wallet_sync_skipped address=%s reason=already_running", wallet.address)
+                        logger.info(
+                            "wallet_sync_skipped address=%s reason=already_running",
+                            wallet.address,
+                        )
                     except Exception:
                         logger.exception("wallet_sync_failed address=%s", wallet.address)
             await asyncio.sleep(settings.worker_interval_seconds)
