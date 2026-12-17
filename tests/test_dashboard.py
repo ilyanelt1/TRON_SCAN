@@ -20,5 +20,5 @@ def test_dashboard_validates_date_range_and_serializes_requests() -> None:
     assert "if (from && to && from > to)" in response.text
     assert "if (to && to > new Date())" in response.text
     assert "Выполняется запрос..." in response.text
-    assert 'buttons.forEach((button) => { button.disabled = true; });' in response.text
+    assert "buttons.forEach((button) => { button.disabled = true; });" in response.text
     assert r"\n        cell(row, asset.amounts_complete" not in response.text
