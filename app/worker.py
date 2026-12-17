@@ -22,7 +22,7 @@ def _install_shutdown_handlers(stop_event: asyncio.Event) -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         try:
             loop.add_signal_handler(sig, stop_event.set)
-        except (NotImplementedError, RuntimeError):
+        except NotImplementedError, RuntimeError:
             logger.debug("worker_signal_handler_unavailable signal=%s", sig.name)
 
 
