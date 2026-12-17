@@ -35,6 +35,7 @@ Explicitly out of scope:
 
 ### TronScan contract and history correctness
 - [ ] Run the opt-in live API smoke check against at least one public address with a known history.
+- [ ] Run the live-wallet E2E command against an address with known activity and retain its redacted idempotency report.
 - [ ] Verify transaction, TRX/TRC10, TRC20/TRC721 and internal-transfer endpoint response shapes.
 - [ ] Verify API rate-limit/temporary failure behavior and that permanent client errors are not retried.
 - [ ] Verify an empty wallet and an address with multiple pages.
