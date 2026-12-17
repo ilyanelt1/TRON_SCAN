@@ -103,6 +103,10 @@ jobs:
         env:
           TRONSCAN_DATABASE_URL: postgresql+psycopg://tronscan:tronscan-test@localhost:5432/tronscan
         run: python -c "from sqlalchemy import inspect; from app.database import engine; names=set(inspect(engine).get_table_names()); assert {'wallets','wallet_transactions','alembic_version'} <= names"
+      - name: Test PostgreSQL wallet advisory lock
+        env:
+          TRONSCAN_DATABASE_URL: postgresql+psycopg://tronscan:tronscan-test@localhost:5432/tronscan
+        run: python -m pytest tests/test_sync_lock_postgres.py
 
   security:
     name: Security and dependency audit

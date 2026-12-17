@@ -124,3 +124,63 @@ async def test_non_object_api_response_is_rejected() -> None:
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with pytest.raises(TronScanError, match="unexpected response format"):
             await TronScanClient(Settings(), http_client).get_transaction_info(TX_HASH)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_get_json_retries_rate_limit_and_honors_retry_after() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction")
+    route.side_effect = [
+        httpx.Response(429, headers={"Retry-After": "0"}, json={"error": "rate limited"}),
+        httpx.Response(200, json={"data": []}),
+    ]
+    settings = Settings(request_max_retries=1, retry_backoff_seconds=0)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        payload = await TronScanClient(settings, http_client).get_transactions(ADDRESS, 10, 0)
+
+    assert payload["data"] == []
+    assert route.call_count == 2
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_get_json_retries_temporary_server_error() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction")
+    route.side_effect = [
+        httpx.Response(503),
+        httpx.Response(200, json={"data": []}),
+    ]
+    settings = Settings(request_max_retries=1, retry_backoff_seconds=0)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        payload = await TronScanClient(settings, http_client).get_transactions(ADDRESS, 10, 0)
+
+    assert payload["data"] == []
+    assert route.call_count == 2
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_get_json_does_not_retry_permanent_client_error() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction").mock(return_value=httpx.Response(400))
+    settings = Settings(request_max_retries=3, retry_backoff_seconds=0)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with pytest.raises(TronScanError, match="request failed"):
+            await TronScanClient(settings, http_client).get_transactions(ADDRESS, 10, 0)
+
+    assert route.call_count == 1
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_get_json_retries_transport_error() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction")
+    route.side_effect = [
+        httpx.ReadTimeout("upstream timed out"),
+        httpx.Response(200, json={"data": []}),
+    ]
+    settings = Settings(request_max_retries=1, retry_backoff_seconds=0)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        payload = await TronScanClient(settings, http_client).get_transactions(ADDRESS, 10, 0)
+
+    assert payload["data"] == []
+    assert route.call_count == 2

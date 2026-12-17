@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 
 import httpx
@@ -27,23 +28,54 @@ class TronScanClient:
         if self._settings.api_key is not None:
             headers["TRON-PRO-API-KEY"] = self._settings.api_key.get_secret_value()
 
-        try:
-            if self._client is not None:
-                response = await self._client.get(path, params=params, headers=headers)
-            else:
-                async with httpx.AsyncClient(
-                    base_url=self._settings.api_base_url,
-                    timeout=self._settings.request_timeout_seconds,
-                ) as client:
-                    response = await client.get(path, params=params, headers=headers)
-            response.raise_for_status()
-            payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise TronScanError("TronScan request failed") from exc
+        retries = self._settings.request_max_retries
+        payload: Any = None
+        for attempt in range(retries + 1):
+            try:
+                if self._client is not None:
+                    response = await self._client.get(path, params=params, headers=headers)
+                else:
+                    async with httpx.AsyncClient(
+                        base_url=self._settings.api_base_url,
+                        timeout=self._settings.request_timeout_seconds,
+                    ) as client:
+                        response = await client.get(path, params=params, headers=headers)
+
+                retryable_status = response.status_code == 429 or response.status_code in {
+                    500,
+                    502,
+                    503,
+                    504,
+                }
+                if retryable_status and attempt < retries:
+                    await asyncio.sleep(self._retry_delay(response, attempt))
+                    continue
+
+                response.raise_for_status()
+                payload = response.json()
+                break
+            except httpx.TransportError as exc:
+                if attempt < retries:
+                    await asyncio.sleep(self._retry_delay(None, attempt))
+                    continue
+                raise TronScanError("TronScan request failed") from exc
+            except (httpx.HTTPError, ValueError) as exc:
+                raise TronScanError("TronScan request failed") from exc
 
         if not isinstance(payload, dict):
             raise TronScanError("TronScan returned an unexpected response format")
         return payload
+
+    def _retry_delay(self, response: httpx.Response | None, attempt: int) -> float:
+        retry_after = response.headers.get("Retry-After") if response is not None else None
+        if retry_after is not None:
+            try:
+                delay = float(retry_after)
+            except ValueError:
+                delay = self._settings.retry_backoff_seconds * (2**attempt)
+        else:
+            delay = self._settings.retry_backoff_seconds * (2**attempt)
+        return min(max(delay, 0.0), 5.0)
 
     async def get_transactions(
         self,
