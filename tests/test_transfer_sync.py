@@ -559,7 +559,7 @@ async def test_transfer_sync_fetches_all_pages_and_advances_checkpoint() -> None
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_transfer_sync_does_not_checkpoint_when_later_page_is_missing() -> None:
+async def test_transfer_sync_checkpoints_after_short_page_count_mismatch() -> None:
     route = respx.get(f"{BASE_URL}/api/transfer")
     route.side_effect = [
         httpx.Response(
@@ -592,23 +592,25 @@ async def test_transfer_sync_does_not_checkpoint_when_later_page_is_missing() ->
     end = start + timedelta(hours=1)
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with SessionLocal() as session:
-            with pytest.raises(RuntimeError, match="incomplete trx_trc10 page"):
-                await sync_wallet_transfers(
-                    session,
-                    TronScanClient(Settings(), http_client),
-                    Settings(),
-                    ADDRESS,
-                    start,
-                    end,
-                    2,
-                )
+            fetched, inserted = await sync_wallet_transfers(
+                session,
+                TronScanClient(Settings(), http_client),
+                Settings(),
+                ADDRESS,
+                start,
+                end,
+                2,
+            )
             wallet = session.get(Wallet, ADDRESS)
             count = session.query(WalletTransfer).count()
+            assert wallet is not None
+            assert wallet.transfers_synced_at is not None
+            assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
 
     assert route.call_count == 2
+    assert fetched == 2
+    assert inserted == 2
     assert count == 2
-    assert wallet is not None
-    assert wallet.transfers_synced_at is None
 
 
 @pytest.mark.asyncio
