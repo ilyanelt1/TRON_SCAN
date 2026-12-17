@@ -9,10 +9,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-
 from app.config import Settings
 from app.models import Base, Wallet, WalletTransaction, WalletTransfer
 from app.repository import track_wallet
@@ -20,6 +16,9 @@ from app.sync import sync_wallet
 from app.transfer_sync import sync_wallet_transfers
 from app.tronscan import TronScanClient
 from app.validation import validate_tron_address
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 
 def _report(
