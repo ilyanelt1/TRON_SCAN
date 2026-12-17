@@ -12,6 +12,19 @@ TX_HASH = "a" * 64
 
 @pytest.mark.asyncio
 @respx.mock
+async def test_empty_api_key_is_not_sent_as_header() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction").mock(
+        return_value=httpx.Response(200, json={"data": []})
+    )
+    settings = Settings(api_key=SecretStr(""))
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        await TronScanClient(settings, http_client).get_transactions(ADDRESS, 10, 0)
+
+    assert "TRON-PRO-API-KEY" not in route.calls[0].request.headers
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_get_transactions_requests_confirmed_records() -> None:
     route = respx.get(f"{BASE_URL}/api/transaction").mock(
         return_value=httpx.Response(200, json={"data": []})
