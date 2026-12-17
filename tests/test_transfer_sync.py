@@ -474,3 +474,138 @@ def test_internal_normalization_rejects_invalid_raw_call_value(call_value: objec
 
     with pytest.raises(ValueError, match="no valid call_value"):
         _normalize_transfer("internal", record, 0)
+
+
+def _trx_transfer_record(tx_hash: str, amount: int, timestamp: int) -> dict[str, object]:
+    return {
+        "transactionHash": tx_hash,
+        "timestamp": timestamp,
+        "transferFromAddress": ADDRESS,
+        "transferToAddress": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+        "amount": amount,
+        "tokenName": "_",
+        "contractRet": "SUCCESS",
+        "revert": False,
+        "tokenInfo": {
+            "tokenId": "_",
+            "tokenAbbr": "TRX",
+            "tokenName": "TRON",
+            "tokenDecimal": 6,
+            "tokenType": "trc10",
+        },
+    }
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_transfer_sync_fetches_all_pages_and_advances_checkpoint() -> None:
+    first_page = respx.get(f"{BASE_URL}/api/transfer")
+    first_page.side_effect = [
+        httpx.Response(
+            200,
+            json={
+                "total": 3,
+                "rangeTotal": 3,
+                "data": [
+                    _trx_transfer_record("page-one", 100, 1_791_547_200_000),
+                    _trx_transfer_record("page-two", 200, 1_791_547_201_000),
+                ],
+            },
+        ),
+        httpx.Response(
+            200,
+            json={
+                "total": 3,
+                "rangeTotal": 3,
+                "data": [_trx_transfer_record("page-three", 300, 1_791_547_202_000)],
+            },
+        ),
+    ]
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 0, "rangeTotal": 0, "token_transfers": []},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(200, json={"total": 0, "rangeTotal": 0, "data": []})
+    )
+
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            fetched, inserted = await sync_wallet_transfers(
+                session,
+                TronScanClient(Settings(), http_client),
+                Settings(),
+                ADDRESS,
+                start,
+                end,
+                2,
+            )
+            wallet = session.get(Wallet, ADDRESS)
+            count = session.query(WalletTransfer).count()
+
+    assert first_page.call_count == 2
+    assert [call.request.url.params["start"] for call in first_page.calls] == ["0", "2"]
+    assert fetched == 3
+    assert inserted == 3
+    assert count == 3
+    assert wallet is not None
+    assert wallet.transfers_synced_at is not None
+    assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_transfer_sync_does_not_checkpoint_when_later_page_is_missing() -> None:
+    route = respx.get(f"{BASE_URL}/api/transfer")
+    route.side_effect = [
+        httpx.Response(
+            200,
+            json={
+                "total": 3,
+                "rangeTotal": 3,
+                "data": [
+                    _trx_transfer_record("page-one", 100, 1_791_547_200_000),
+                    _trx_transfer_record("page-two", 200, 1_791_547_201_000),
+                ],
+            },
+        ),
+        httpx.Response(
+            200,
+            json={"total": 3, "rangeTotal": 3, "data": []},
+        ),
+    ]
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 0, "rangeTotal": 0, "token_transfers": []},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(200, json={"total": 0, "rangeTotal": 0, "data": []})
+    )
+
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            with pytest.raises(RuntimeError, match="incomplete trx_trc10 page"):
+                await sync_wallet_transfers(
+                    session,
+                    TronScanClient(Settings(), http_client),
+                    Settings(),
+                    ADDRESS,
+                    start,
+                    end,
+                    2,
+                )
+            wallet = session.get(Wallet, ADDRESS)
+            count = session.query(WalletTransfer).count()
+
+    assert route.call_count == 2
+    assert count == 2
+    assert wallet is not None
+    assert wallet.transfers_synced_at is None
