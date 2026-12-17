@@ -21,7 +21,15 @@ docker compose ps
 
 Open the API documentation at http://localhost:8000/docs. PostgreSQL starts first, Alembic migrations run as a one-shot service, then the API and polling worker start.
 
-For any non-local deployment, replace the example database password in `.env` with a strong generated secret. Do not expose PostgreSQL's port publicly. Keep the API bound to localhost or behind a private VPN/reverse proxy until authentication is configured.
+For non-local access, bind the API only to a specific private VPN/interface IP (never `0.0.0.0` or `::`) and replace the example database password with a generated secret of at least 32 characters. Do not expose PostgreSQL's port publicly. The API has no authentication; only trusted private network clients should be able to reach it. Run the preflight check before starting a non-local deployment:
+
+```bash
+openssl rand -hex 32  # copy the output to POSTGRES_PASSWORD in .env
+chmod 600 .env
+python -m scripts.check_private_config --env-file .env
+```
+
+The preflight check accepts loopback binding with the local-development password, but requires a long generated database password for a private-interface bind. Wildcard and public IP binds are rejected.
 
 ## API
 
