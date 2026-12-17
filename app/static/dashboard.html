@@ -72,8 +72,8 @@
     <h3>Активы</h3>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Актив</th><th>Контракт / token ID</th><th>Входящие raw</th><th>Исходящие raw</th><th>Decimals</th><th>События</th></tr></thead>
-        <tbody id="assets"><tr><td colspan="6" class="muted">Нет данных</td></tr></tbody>
+        <thead><tr><th>Актив</th><th>Контракт / token ID</th><th>Входящие raw</th><th>Исходящие raw</th><th>Decimals</th><th>События</th><th>Полнота сумм</th></tr></thead>
+        <tbody id="assets"><tr><td colspan="7" class="muted">Нет данных</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -172,7 +172,7 @@
     if (!analytics.assets.length) {
       const row = assetBody.insertRow();
       const empty = document.createElement("td");
-      empty.colSpan = 6;
+      empty.colSpan = 7;
       empty.className = "muted";
       empty.textContent = "Нет данных";
       row.appendChild(empty);
@@ -184,7 +184,7 @@
         cell(row, asset.incoming_amount_raw);
         cell(row, asset.outgoing_amount_raw);
         cell(row, asset.decimals);
-        cell(row, asset.incoming_events + asset.outgoing_events + asset.self_transfer_events);
+        cell(row, asset.incoming_events + asset.outgoing_events + asset.self_transfer_events);\n        cell(row, asset.amounts_complete ? "Полные" : "Неполные");
       });
     }
 

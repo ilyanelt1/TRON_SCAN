@@ -76,7 +76,7 @@ The date bounds are inclusive. This endpoint queries the local database; synchro
 GET /api/v1/wallets/{address}/analytics?from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z
 ```
 
-Returns event counts by direction, exact raw-quantity totals grouped by asset/contract/token, and the 20 most active counterparties. Amounts remain integer raw units; use each asset's `decimals` to interpret them. If legacy rows contain a non-integer or missing amount, `amounts_complete` is false for that asset and the raw sum must not be treated as complete. The default period is the latest 30 days.
+Returns event counts by direction, exact raw-quantity totals grouped by asset/contract/token, and the 20 most active counterparties. Amounts remain integer raw units; use each asset's `decimals` to interpret them. If legacy rows contain a non-integer or missing amount, `amounts_complete` is false for that asset, the dashboard marks the totals as incomplete, and the raw sum must not be treated as complete. New TRC20 and internal-transfer amounts are validated as non-negative integers during import. The default period is the latest 30 days.
 
 ### Private dashboard
 
