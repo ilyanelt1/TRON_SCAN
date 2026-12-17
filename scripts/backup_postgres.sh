@@ -24,7 +24,7 @@ if [[ ! -s "$temporary_path" ]]; then
   exit 1
 fi
 
-docker compose -f "$COMPOSE_FILE" exec -T db pg_restore --list - \
+docker compose -f "$COMPOSE_FILE" exec -T db pg_restore --list \
   < "$temporary_path" > /dev/null
 
 chmod 600 "$temporary_path"
