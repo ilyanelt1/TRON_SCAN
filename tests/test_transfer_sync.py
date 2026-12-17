@@ -426,8 +426,6 @@ async def test_transfer_sync_skips_unconfirmed_internal_records() -> None:
     assert inserted == 0
     assert count == 0
 
-
-
 def _trx_transfer_record(tx_hash: str, amount: int, timestamp: int) -> dict[str, object]:
     return {
         "transactionHash": tx_hash,
