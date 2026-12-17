@@ -151,3 +151,12 @@ The acceptance gate for the first personal-use release is documented in
 [docs/release-checklist.md](docs/release-checklist.md). Do not tag `0.0.1a` based on CI alone:
 the live TronScan smoke check, real-wallet comparison and isolated PostgreSQL restore test are
 manual release gates.
+
+
+## Live-provider checks
+
+- [Manual TronScan API smoke check](docs/tronscan-live-smoke.md)
+- [Live-wallet end-to-end verification](docs/live-wallet-e2e.md)
+
+The E2E command uses a temporary in-memory SQLite database and never writes to the configured
+PostgreSQL database.
