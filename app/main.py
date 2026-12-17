@@ -31,6 +31,7 @@ from app.schemas import (
     WalletTrackResponse,
 )
 from app.sync import sync_wallet
+from app.sync_lock import SyncAlreadyRunning, wallet_sync_lock
 from app.transfer_sync import sync_wallet_transfers
 from app.tronscan import TronScanClient, TronScanError
 from app.validation import validate_tron_address
@@ -166,32 +167,38 @@ async def synchronize_wallet(
     if end > datetime.now(UTC):
         raise HTTPException(status_code=422, detail="to_date must not be in the future")
 
-    async with httpx.AsyncClient(
-        base_url=settings.api_base_url,
-        timeout=settings.request_timeout_seconds,
-    ) as http_client:
-        client = TronScanClient(settings, http_client)
-        try:
-            fetched, inserted = await sync_wallet(
-                session,
-                client,
-                settings,
-                address,
-                start,
-                end,
-                min(request.page_size, settings.max_page_size),
-            )
-            transfer_fetched, transfer_inserted = await sync_wallet_transfers(
-                session,
-                client,
-                settings,
-                address,
-                start,
-                end,
-                min(request.page_size, settings.max_page_size),
-            )
-        except (TronScanError, RuntimeError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail="Wallet synchronization failed") from exc
+    try:
+        with wallet_sync_lock(session.get_bind(), address):
+            async with httpx.AsyncClient(
+                base_url=settings.api_base_url,
+                timeout=settings.request_timeout_seconds,
+            ) as http_client:
+                client = TronScanClient(settings, http_client)
+                fetched, inserted = await sync_wallet(
+                    session,
+                    client,
+                    settings,
+                    address,
+                    start,
+                    end,
+                    min(request.page_size, settings.max_page_size),
+                )
+                transfer_fetched, transfer_inserted = await sync_wallet_transfers(
+                    session,
+                    client,
+                    settings,
+                    address,
+                    start,
+                    end,
+                    min(request.page_size, settings.max_page_size),
+                )
+    except SyncAlreadyRunning as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Wallet synchronization is already running",
+        ) from exc
+    except (TronScanError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Wallet synchronization failed") from exc
 
     return SyncResponse(
         address=address,
