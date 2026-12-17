@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
 import pytest
-
 from app.models import Wallet
 from scripts.tronscan_e2e import _report
 
