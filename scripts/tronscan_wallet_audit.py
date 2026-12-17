@@ -19,8 +19,8 @@ import httpx
 from app.config import Settings
 from app.models import Base, WalletTransfer
 from app.repository import query_wallet_analytics
-from app.tronscan import TronScanClient
 from app.transfer_sync import sync_wallet_transfers
+from app.tronscan import TronScanClient
 from app.validation import is_valid_tron_address
 
 from sqlalchemy import create_engine, select
