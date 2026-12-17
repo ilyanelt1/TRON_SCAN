@@ -263,6 +263,14 @@
   };
   byId("from").value = localInputValue(monthAgo);
   byId("to").value = localInputValue(now);
+  byId("from").max = localInputValue(now);
+  byId("to").max = localInputValue(now);
+  byId("from").addEventListener("change", () => {
+    byId("to").min = byId("from").value;
+  });
+  byId("to").addEventListener("change", () => {
+    byId("from").max = byId("to").value || localInputValue(now);
+  });
 </script>
 </body>
 </html>
