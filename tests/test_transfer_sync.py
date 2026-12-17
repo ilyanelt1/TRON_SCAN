@@ -611,7 +611,6 @@ async def test_transfer_sync_does_not_checkpoint_when_later_page_is_missing() ->
     assert wallet.transfers_synced_at is None
 
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_accepts_inaccurate_internal_pagination_counts() -> None:
