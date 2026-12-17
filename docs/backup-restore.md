@@ -1,0 +1,56 @@
+# PostgreSQL backup and restore
+
+Run these commands from the repository root with Docker Compose available and the database
+service running. Backups are custom-format PostgreSQL dumps and are written to the host, not
+inside the database container.
+
+## Create a backup
+
+```bash
+bash scripts/backup_postgres.sh
+```
+
+By default, the script creates a timestamped file under `backups/`. You can choose a destination:
+
+```bash
+bash scripts/backup_postgres.sh /secure/path/tronscan.dump
+```
+
+The script verifies the archive with `pg_restore --list`, sets owner-only file permissions
+(`0600`), and refuses to overwrite an existing backup. The `backups/` directory is ignored by
+Git; keep copies on a separate disk or encrypted remote storage as well.
+
+## Restore a backup
+
+Restore is destructive: database objects included in the archive replace their current versions.
+The script validates the archive and database connection first, asks for the literal confirmation
+`RESTORE`, stops the API and worker, restores in a single transaction, then starts the services
+again.
+
+```bash
+bash scripts/restore_postgres.sh backups/tronscan-YYYYMMDDTHHMMSSZ.dump
+```
+
+For a controlled non-interactive restore, pass `--yes` only after independently verifying the
+backup path and target database:
+
+```bash
+bash scripts/restore_postgres.sh --yes /secure/path/tronscan.dump
+```
+
+The script restarts the API and worker even when the restore command fails after they were stopped.
+It does not delete the backup file. Keep the original until the restored instance has been checked.
+
+## Recovery check
+
+After a successful restore:
+
+1. Check `docker compose ps` and wait for the API health check to become healthy.
+2. Open `http://localhost:8000/health/ready`; it should return `"status": "ready"`.
+3. Check `GET /api/v1/wallets` and confirm that tracked wallets are present.
+4. Query a known wallet's transaction/transfer history and compare it with the state before backup.
+5. Check worker logs with `docker compose logs --tail=100 worker`.
+
+A database dump contains wallet addresses and locally collected transaction data. Protect it as
+private operational data, restrict access, and encrypt it when storing it off the host. Never put
+backup files or database credentials in Git.
