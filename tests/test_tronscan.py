@@ -161,9 +161,7 @@ async def test_get_json_retries_temporary_server_error() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_json_does_not_retry_permanent_client_error() -> None:
-    route = respx.get(f"{BASE_URL}/api/transaction").mock(
-        return_value=httpx.Response(400)
-    )
+    route = respx.get(f"{BASE_URL}/api/transaction").mock(return_value=httpx.Response(400))
     settings = Settings(request_max_retries=3, retry_backoff_seconds=0)
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with pytest.raises(TronScanError, match="request failed"):
