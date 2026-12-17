@@ -1,7 +1,7 @@
+import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from hashlib import sha256
-import logging
 from math import isfinite
 from typing import Any
 
