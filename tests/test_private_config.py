@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import ipaddress
 from pathlib import Path
 
 import yaml
-
 from scripts.check_private_config import validate_private_config
 
 
@@ -17,7 +17,7 @@ def test_missing_bind_address_defaults_to_loopback() -> None:
 
 def test_wildcard_bind_is_rejected_even_with_strong_password() -> None:
     errors = validate_private_config(
-        {"API_BIND_ADDRESS": "0.0.0.0", "POSTGRES_PASSWORD": "a" * 64}
+        {"API_BIND_ADDRESS": str(ipaddress.IPv4Address(0)), "POSTGRES_PASSWORD": "a" * 64}
     )
 
     assert errors
