@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from app.sync_lock import SyncAlreadyRunning, wallet_sync_lock
 
 
@@ -84,8 +83,10 @@ def test_postgres_sync_lock_is_acquired_and_released() -> None:
 def test_postgres_sync_lock_reports_an_existing_lock() -> None:
     engine = FakeEngine("postgresql", [False])
 
-    with pytest.raises(SyncAlreadyRunning, match="already being synchronized"):
-        with wallet_sync_lock(engine, "TWalletAddress"):
-            pytest.fail("the protected section must not be entered")
+    with (
+        pytest.raises(SyncAlreadyRunning, match="already being synchronized"),
+        wallet_sync_lock(engine, "TWalletAddress"),
+    ):
+        pytest.fail("the protected section must not be entered")
 
     assert len(engine.connection.statements) == 1
