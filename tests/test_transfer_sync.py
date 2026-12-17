@@ -609,3 +609,50 @@ async def test_transfer_sync_does_not_checkpoint_when_later_page_is_missing() ->
     assert count == 2
     assert wallet is not None
     assert wallet.transfers_synced_at is None
+
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_transfer_sync_accepts_inaccurate_internal_pagination_counts() -> None:
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(200, json={"total": 0, "rangeTotal": 0, "data": []})
+    )
+    respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 0, "rangeTotal": 0, "token_transfers": []},
+        )
+    )
+    respx.get(f"{BASE_URL}/api/internal-transaction").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "totalHitsAccurate": False,
+                "total": -1,
+                "rangeTotal": -1,
+                "data": [],
+            },
+        )
+    )
+
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            fetched, inserted = await sync_wallet_transfers(
+                session,
+                TronScanClient(Settings(), http_client),
+                Settings(),
+                ADDRESS,
+                start,
+                end,
+                10,
+            )
+            wallet = session.get(Wallet, ADDRESS)
+
+    assert fetched == 0
+    assert inserted == 0
+    assert wallet is not None
+    assert wallet.transfers_synced_at is not None
+    assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
