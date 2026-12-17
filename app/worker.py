@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import signal
 
 import httpx
 from sqlalchemy import select
@@ -16,17 +17,35 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+def _install_shutdown_handlers(stop_event: asyncio.Event) -> None:
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+        except (NotImplementedError, RuntimeError):
+            logger.debug("worker_signal_handler_unavailable signal=%s", sig.name)
+
+
 async def run_worker() -> None:
     settings = get_settings()
+    stop_event = asyncio.Event()
+    _install_shutdown_handlers(stop_event)
+
     async with httpx.AsyncClient(
         base_url=settings.api_base_url,
         timeout=settings.request_timeout_seconds,
     ) as http_client:
         client = TronScanClient(settings, http_client)
-        while True:
-            with SessionLocal() as session:
-                wallets = list(session.scalars(select(Wallet).where(Wallet.is_active.is_(True))))
-                for wallet in wallets:
+        while not stop_event.is_set():
+            with SessionLocal() as listing_session:
+                wallets = list(
+                    listing_session.scalars(select(Wallet).where(Wallet.is_active.is_(True)))
+                )
+
+            for wallet in wallets:
+                if stop_event.is_set():
+                    break
+                with SessionLocal() as session:
                     try:
                         with wallet_sync_lock(session.get_bind(), wallet.address):
                             start, end = default_sync_window(
@@ -72,7 +91,18 @@ async def run_worker() -> None:
                         )
                     except Exception:
                         logger.exception("wallet_sync_failed address=%s", wallet.address)
-            await asyncio.sleep(settings.worker_interval_seconds)
+
+            if stop_event.is_set():
+                break
+            try:
+                await asyncio.wait_for(
+                    stop_event.wait(),
+                    timeout=settings.worker_interval_seconds,
+                )
+            except TimeoutError:
+                continue
+
+    logger.info("worker_stopped")
 
 
 if __name__ == "__main__":
