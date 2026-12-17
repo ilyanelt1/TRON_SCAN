@@ -446,6 +446,7 @@ def _trx_transfer_record(tx_hash: str, amount: int, timestamp: int) -> dict[str,
     }
 
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_fetches_all_pages_and_advances_checkpoint() -> None:
