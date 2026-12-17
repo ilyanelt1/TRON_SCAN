@@ -34,8 +34,8 @@ trap cleanup EXIT
 
 docker compose -f "$COMPOSE_FILE" exec -T db pg_isready -U tronscan -d tronscan \
   > /dev/null
-docker compose -f "$COMPOSE_FILE" cp "$backup_path" "db:$container_backup_path" \
-  > /dev/null
+docker compose -f "$COMPOSE_FILE" exec -T db \
+  sh -c "umask 077; cat > '$container_backup_path'" < "$backup_path"
 docker compose -f "$COMPOSE_FILE" exec -T db \
   pg_restore --list "$container_backup_path" > /dev/null
 
