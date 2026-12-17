@@ -99,15 +99,33 @@
     if (!response.ok) throw new Error(data.detail || "Ошибка запроса: " + response.status);
     return data;
   };
+  const selectedPeriod = () => {
+    const parseDate = (id, label) => {
+      const value = byId(id).value;
+      if (!value) return null;
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) throw new Error("Некорректная дата: " + label + ".");
+      return date;
+    };
+    const from = parseDate("from", "начало периода");
+    const to = parseDate("to", "конец периода");
+    if (from && to && from > to) {
+      throw new Error("Начало периода не может быть позже его окончания.");
+    }
+    if (to && to > new Date()) {
+      throw new Error("Конец периода не может быть в будущем.");
+    }
+    return { from, to };
+  };
   const queryPeriod = () => {
+    const { from, to } = selectedPeriod();
     const params = new URLSearchParams();
-    if (byId("from").value) params.set("from_date", new Date(byId("from").value).toISOString());
-    if (byId("to").value) params.set("to_date", new Date(byId("to").value).toISOString());
+    if (from) params.set("from_date", from.toISOString());
+    if (to) params.set("to_date", to.toISOString());
     return params.toString();
   };
   const wallet = () => byId("address").value.trim();
   const setStatus = (message) => { byId("status").textContent = message; };
-  const buttonBusy = (button, busy) => { button.disabled = busy; };
 
   async function trackWallet() {
     const address = wallet();
@@ -119,16 +137,19 @@
   async function syncWallet() {
     const address = wallet();
     if (!address) throw new Error("Укажи публичный адрес кошелька.");
+    const { from, to } = selectedPeriod();
     const body = {};
-    if (byId("from").value) body.from_date = new Date(byId("from").value).toISOString();
-    if (byId("to").value) body.to_date = new Date(byId("to").value).toISOString();
+    if (from) body.from_date = from.toISOString();
+    if (to) body.to_date = to.toISOString();
     const result = await api("/api/v1/wallets/" + encodeURIComponent(address) + "/sync", {
       method: "POST",
       body: JSON.stringify(body)
     });
     setStatus("Синхронизация завершена. Транзакций: " + result.inserted +
       ", переводов: " + result.transfer_inserted + ".");
-    await refreshData();
+    await refreshData(false);
+    setStatus("Синхронизация завершена. Транзакций: " + result.inserted +
+      ", переводов: " + result.transfer_inserted + ".");
   }
 
   function cell(row, value, className) {
@@ -138,7 +159,7 @@
     row.appendChild(item);
   }
 
-  async function refreshData() {
+  async function refreshData(showStatus = true) {
     const address = wallet();
     if (!address) throw new Error("Укажи публичный адрес кошелька.");
     const suffix = queryPeriod();
@@ -184,7 +205,8 @@
         cell(row, asset.incoming_amount_raw);
         cell(row, asset.outgoing_amount_raw);
         cell(row, asset.decimals);
-        cell(row, asset.incoming_events + asset.outgoing_events + asset.self_transfer_events);\n        cell(row, asset.amounts_complete ? "Полные" : "Неполные");
+        cell(row, asset.incoming_events + asset.outgoing_events + asset.self_transfer_events);
+        cell(row, asset.amounts_complete ? "Полные" : "Неполные");
       });
     }
 
@@ -211,15 +233,22 @@
         cell(row, transfer.tx_hash);
       });
     }
-    setStatus("Данные обновлены.");
+    if (showStatus) setStatus("Данные обновлены.");
   }
 
-  async function run(buttonId, action) {
-    const button = byId(buttonId);
-    buttonBusy(button, true);
-    try { await action(); }
-    catch (error) { setStatus(error.message); }
-    finally { buttonBusy(button, false); }
+  async function run(_buttonId, action) {
+    const buttons = ["track", "sync", "refresh"].map(byId);
+    buttons.forEach((button) => { button.disabled = true; });
+    byId("status").setAttribute("aria-busy", "true");
+    setStatus("Выполняется запрос...");
+    try {
+      await action();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Не удалось выполнить запрос.");
+    } finally {
+      buttons.forEach((button) => { button.disabled = false; });
+      byId("status").setAttribute("aria-busy", "false");
+    }
   }
 
   byId("track").addEventListener("click", () => run("track", trackWallet));
@@ -234,6 +263,14 @@
   };
   byId("from").value = localInputValue(monthAgo);
   byId("to").value = localInputValue(now);
+  byId("from").max = localInputValue(now);
+  byId("to").max = localInputValue(now);
+  byId("from").addEventListener("change", () => {
+    byId("to").min = byId("from").value;
+  });
+  byId("to").addEventListener("change", () => {
+    byId("from").max = byId("to").value || localInputValue(now);
+  });
 </script>
 </body>
 </html>
