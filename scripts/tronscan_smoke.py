@@ -10,9 +10,8 @@ from math import isfinite
 from typing import Any
 
 import httpx
-
 from app.config import Settings
-from app.tronscan import TronScanClient, TronScanError
+from app.tronscan import TronScanClient
 from app.validation import validate_tron_address
 
 
