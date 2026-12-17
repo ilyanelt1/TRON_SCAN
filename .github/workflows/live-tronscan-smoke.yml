@@ -1,0 +1,55 @@
+name: Live TronScan API smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      wallet_address:
+        description: Public TRON address to check
+        required: true
+        type: string
+      days:
+        description: Look-back window in days (1-365)
+        required: false
+        default: "30"
+        type: string
+      limit:
+        description: Records sampled per endpoint (1-50)
+        required: false
+        default: "5"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  live-smoke:
+    name: Verify live TronScan response contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - name: Run read-only live API smoke check
+        env:
+          WALLET_ADDRESS: ${{ inputs.wallet_address }}
+          LOOKBACK_DAYS: ${{ inputs.days }}
+          PAGE_LIMIT: ${{ inputs.limit }}
+          TRONSCAN_API_KEY: ${{ secrets.TRONSCAN_API_KEY }}
+        run: |
+          mkdir -p artifacts
+          python -m scripts.tronscan_smoke "$WALLET_ADDRESS" \
+            --days "$LOOKBACK_DAYS" --limit "$PAGE_LIMIT" \
+            | tee artifacts/tronscan-live-smoke.json
+      - name: Upload redacted smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tronscan-live-smoke-report
+          path: artifacts/tronscan-live-smoke.json
+          if-no-files-found: ignore
+          retention-days: 7
