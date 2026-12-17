@@ -31,8 +31,8 @@ if [[ ! -s "$temporary_path" ]]; then
   exit 1
 fi
 
-docker compose -f "$COMPOSE_FILE" cp "$temporary_path" "db:$container_validation_path" \
-  > /dev/null
+docker compose -f "$COMPOSE_FILE" exec -T db \
+  sh -c "umask 077; cat > '$container_validation_path'" < "$temporary_path"
 docker compose -f "$COMPOSE_FILE" exec -T db \
   pg_restore --list "$container_validation_path" > /dev/null
 
