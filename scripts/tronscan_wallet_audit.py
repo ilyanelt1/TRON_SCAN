@@ -34,36 +34,52 @@ EXPECTED_TOTALS = {
 }
 EXPECTED_ASSETS: dict[tuple[str, str], dict[str, int | str]] = {
     ("trc10", "1005196"): {
-        "label": "KS6.ME / trc10", "events": 1,
-        "incoming_raw": 88888888, "outgoing_raw": 0,
+        "label": "KS6.ME / trc10",
+        "events": 1,
+        "incoming_raw": 88888888,
+        "outgoing_raw": 0,
     },
     ("trc10", "1005223"): {
-        "label": "Telegram@cha110 / trc10", "events": 1,
-        "incoming_raw": 8888088, "outgoing_raw": 0,
+        "label": "Telegram@cha110 / trc10",
+        "events": 1,
+        "incoming_raw": 8888088,
+        "outgoing_raw": 0,
     },
     ("trc10", "1005208"): {
-        "label": "U212com / trc10", "events": 1,
-        "incoming_raw": 6666666, "outgoing_raw": 0,
+        "label": "U212com / trc10",
+        "events": 1,
+        "incoming_raw": 6666666,
+        "outgoing_raw": 0,
     },
     ("trc10", "1005190"): {
-        "label": "ha138com / trc10", "events": 5,
-        "incoming_raw": 1765310000, "outgoing_raw": 0,
+        "label": "ha138com / trc10",
+        "events": 5,
+        "incoming_raw": 1765310000,
+        "outgoing_raw": 0,
     },
     ("trc10", "1005182"): {
-        "label": "swapgo.io / trc10", "events": 4,
-        "incoming_raw": 2050000, "outgoing_raw": 0,
+        "label": "swapgo.io / trc10",
+        "events": 4,
+        "incoming_raw": 2050000,
+        "outgoing_raw": 0,
     },
     ("trc10", "1005224"): {
-        "label": "yh28.ai / trc10", "events": 1,
-        "incoming_raw": 8888168, "outgoing_raw": 0,
+        "label": "yh28.ai / trc10",
+        "events": 1,
+        "incoming_raw": 8888168,
+        "outgoing_raw": 0,
     },
     ("trc20", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"): {
-        "label": "USDT / trc20", "events": 143,
-        "incoming_raw": 846256000000, "outgoing_raw": 916654060000,
+        "label": "USDT / trc20",
+        "events": 143,
+        "incoming_raw": 846256000000,
+        "outgoing_raw": 916654060000,
     },
     ("trx", "_"): {
-        "label": "TRX / trx", "events": 157,
-        "incoming_raw": 22000445, "outgoing_raw": 20000000,
+        "label": "TRX / trx",
+        "events": 157,
+        "incoming_raw": 22000445,
+        "outgoing_raw": 20000000,
     },
 }
 EXPECTED_HASHES = (
@@ -101,9 +117,18 @@ def export_csv(analytics: dict[str, Any], transfers: list[WalletTransfer]) -> No
             writer.writerows(assets)
 
     transfer_fields = (
-        "source", "asset_type", "tx_hash", "block_timestamp", "from_address",
-        "to_address", "contract_address", "token_id", "token_symbol", "token_name",
-        "decimals", "amount_raw",
+        "source",
+        "asset_type",
+        "tx_hash",
+        "block_timestamp",
+        "from_address",
+        "to_address",
+        "contract_address",
+        "token_id",
+        "token_symbol",
+        "token_name",
+        "decimals",
+        "amount_raw",
     )
     with transfers_path.open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=transfer_fields)
@@ -193,7 +218,8 @@ def main() -> None:
         "--address", default=DEFAULT_ADDRESS, help="public TRON Base58Check address"
     )
     parser.add_argument(
-        "--start", default=None,
+        "--start",
+        default=None,
         help="ISO-8601 datetime; defaults to 30 days before the end time, like the dashboard",
     )
     parser.add_argument(
@@ -219,8 +245,7 @@ def main() -> None:
     print(f"Address suffix: {result['address_suffix']}")
     print(f"UTC interval: {result['start']} .. {result['end']}")
     print(
-        f"Fetched events: {result['fetched']}; "
-        f"inserted into temporary SQLite: {result['inserted']}"
+        f"Fetched events: {result['fetched']}; inserted into temporary SQLite: {result['inserted']}"
     )
     print("Configured PostgreSQL: not used")
 
@@ -235,9 +260,13 @@ def main() -> None:
     print("Asset | Events | Incoming raw | Outgoing raw | Amounts | Result")
     for key, expected in EXPECTED_ASSETS.items():
         actual = result["assets"].get(key)
-        events = 0 if actual is None else sum(
-            int(actual[field])
-            for field in ("incoming_events", "outgoing_events", "self_transfer_events")
+        events = (
+            0
+            if actual is None
+            else sum(
+                int(actual[field])
+                for field in ("incoming_events", "outgoing_events", "self_transfer_events")
+            )
         )
         incoming = 0 if actual is None else int(actual["incoming_amount_raw"])
         outgoing = 0 if actual is None else int(actual["outgoing_amount_raw"])
