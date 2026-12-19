@@ -184,7 +184,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                             "tokenName": "Example Multi Token",
                             "tokenDecimal": 0,
                             "tokenType": "trc721",
-                        }
+                        },
                     },
                     {
                         "transaction_id": "8" * 64,
@@ -207,7 +207,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                             "tokenName": "Example Multi Token",
                             "tokenDecimal": 0,
                             "tokenType": "trc721",
-                        }
+                        },
                     },
                     {
                         "transaction_id": "7" * 64,
@@ -230,8 +230,8 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                             "tokenName": "Example Multi Token",
                             "tokenDecimal": 0,
                             "tokenType": "trc721",
-                        }
-                    }
+                        },
+                    },
                 ],
             },
         )
