@@ -11,6 +11,7 @@ from app.transfer_sync import (
     NATIVE_ASSET_ID,
     NATIVE_ASSET_NAME,
     _normalize_transfer,
+    _optional_count,
     sync_wallet_transfers,
 )
 from app.tronscan import TronScanClient
@@ -27,6 +28,49 @@ def _mock_empty_trc1155_page() -> None:
             json={"total": 0, "rangeTotal": 0, "token_transfers": []},
         )
     )
+
+@pytest.mark.parametrize(("value", "expected"), [("0", 0), (" 42 ", 42), (42, 42), (None, None)])
+def test_optional_count_accepts_integer_strings(value: object, expected: int | None) -> None:
+    assert _optional_count(value, "rangeTotal") == expected
+
+
+@pytest.mark.parametrize("value", ["", "unknown", "1.5", "-1", True, 1.5])
+def test_optional_count_rejects_invalid_values(value: object) -> None:
+    with pytest.raises(ValueError, match="invalid rangeTotal"):
+        _optional_count(value, "rangeTotal")
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_transfer_sync_rejects_short_page_when_provider_count_disagrees() -> None:
+    respx.get(f"{BASE_URL}/api/transfer").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 2,
+                "rangeTotal": 2,
+                "data": [_trx_transfer_record(TX_HASH, 10, 1_791_547_200_000)],
+            },
+        )
+    )
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            with pytest.raises(RuntimeError, match="pagination ended early"):
+                await sync_wallet_transfers(
+                    session,
+                    TronScanClient(Settings(), http_client),
+                    Settings(),
+                    ADDRESS,
+                    start,
+                    end,
+                    10,
+                )
+            wallet = session.get(Wallet, ADDRESS)
+
+    assert wallet is not None
+    assert wallet.transfers_synced_at is None
 
 
 @pytest.mark.asyncio
