@@ -283,6 +283,22 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
                     "amount_raw": "2500000",
                     "raw_data": {"call_value": "2500000"},
                 },
+                {
+                    "source": "future_provider",
+                    "asset_type": "trc20",
+                    "event_key": "other-provider-event",
+                    "tx_hash": "d" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": None,
+                    "to_address": None,
+                    "contract_address": "TUnknownContractAddress123456",
+                    "token_id": "TUnknownContractAddress123456",
+                    "token_symbol": "UNKNOWN",
+                    "token_name": "Unknown Token",
+                    "decimals": 6,
+                    "amount_raw": "1",
+                    "raw_data": {},
+                },
             ],
         )
 
@@ -333,7 +349,8 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
     assert internal.json()["transfers"][0]["source"] == "internal"
     assert exact_source.json()["total"] == 1
     assert other.status_code == 200
-    assert other.json()["total"] == 0
+    assert other.json()["total"] == 1
+    assert other.json()["transfers"][0]["source"] == "future_provider"
     assert ordinary_page.status_code == 200
     assert ordinary_page.json()["total"] == 2
     assert len(ordinary_page.json()["transfers"]) == 1
