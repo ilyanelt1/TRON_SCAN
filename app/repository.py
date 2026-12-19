@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Wallet, WalletTransaction, WalletTransfer
 
-ORDINARY_TRANSFER_SOURCES = ("trx_trc10", "trc20_trc721")
+ORDINARY_TRANSFER_SOURCES = ("trx_trc10", "trc20_trc721", "trc1155")
 KNOWN_TRANSFER_SOURCES = (*ORDINARY_TRANSFER_SOURCES, "internal")
 
 

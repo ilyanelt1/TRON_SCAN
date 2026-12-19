@@ -24,7 +24,7 @@ Run against an address you control or have permission to inspect:
 python -m scripts.tronscan_e2e TYourPublicTronAddress --days 30
 ```
 
-The check makes requests to transaction, TRX/TRC10, TRC20/TRC721 and internal-transaction
+The check makes requests to transaction, TRX/TRC10, TRC20/TRC721, TRC1155 and internal-transaction
 endpoints, then repeats the same calls to test idempotency. Choose a time interval in which the
 address has known activity; an empty address can verify endpoint availability but cannot validate
 transaction normalization against a meaningful sample.

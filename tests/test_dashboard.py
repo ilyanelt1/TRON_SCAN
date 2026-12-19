@@ -31,6 +31,7 @@ def test_dashboard_displays_source_filter_and_activity_categories() -> None:
     assert 'id="source"' in response.text
     assert 'value="ordinary"' in response.text
     assert 'value="internal"' in response.text
+    assert 'value="trc1155"' in response.text
     assert "analytics.ordinary_events" in response.text
     assert "analytics.internal_events" in response.text
     assert "sourceLabel(transfer.source)" in response.text

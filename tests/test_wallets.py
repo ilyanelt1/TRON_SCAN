@@ -29,6 +29,12 @@ def mock_empty_transfer_endpoints() -> None:
             json={"token_transfers": [], "total": 0, "rangeTotal": 0},
         )
     )
+    respx.get(f"{BASE_URL}/api/token_trc1155/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"token_transfers": [], "total": 0, "rangeTotal": 0},
+        )
+    )
     respx.get(f"{BASE_URL}/api/internal-transaction").mock(
         return_value=httpx.Response(200, json={"data": [], "total": 0, "rangeTotal": 0})
     )
@@ -284,10 +290,26 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
                     "raw_data": {"call_value": "2500000"},
                 },
                 {
-                    "source": "future_provider",
+                    "source": "trc1155",
                     "asset_type": "trc1155",
-                    "event_key": "other-provider-event",
+                    "event_key": "trc1155-event",
                     "tx_hash": "d" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "to_address": VALID_ADDRESS,
+                    "contract_address": "TExample1155Contract111111",
+                    "token_id": "42",
+                    "token_symbol": "ART",
+                    "token_name": "Example Multi Token",
+                    "decimals": 0,
+                    "amount_raw": "3",
+                    "raw_data": {"event_type": "Transfer"},
+                },
+                {
+                    "source": "future_provider",
+                    "asset_type": "trc721",
+                    "event_key": "other-provider-event",
+                    "tx_hash": "e" * 64,
                     "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
                     "from_address": None,
                     "to_address": None,
@@ -306,6 +328,10 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
         f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
         params={"asset_type": "trc20"},
     )
+    trc1155_asset = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"asset_type": "trc1155"},
+    )
 
     ordinary = client.get(
         f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
@@ -314,6 +340,10 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
     internal = client.get(
         f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
         params={"source": "internal"},
+    )
+    trc1155_source = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "trc1155"},
     )
     exact_source = client.get(
         f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
@@ -341,22 +371,29 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
     assert response.status_code == 200
     assert response.json()["total"] == 1
     assert response.json()["transfers"][0]["token_symbol"] == USDT_SYMBOL
+    assert trc1155_asset.status_code == 200
+    assert trc1155_asset.json()["total"] == 1
+    assert trc1155_asset.json()["transfers"][0]["asset_type"] == "trc1155"
     assert ordinary.status_code == 200
-    assert ordinary.json()["total"] == 2
+    assert ordinary.json()["total"] == 3
     assert ordinary.json()["source"] == "ordinary"
     assert internal.status_code == 200
     assert internal.json()["total"] == 1
     assert internal.json()["transfers"][0]["source"] == "internal"
     assert exact_source.json()["total"] == 1
+    assert trc1155_source.status_code == 200
+    assert trc1155_source.json()["total"] == 1
+    assert trc1155_source.json()["transfers"][0]["asset_type"] == "trc1155"
     assert other.status_code == 200
     assert other.json()["total"] == 1
     assert other.json()["transfers"][0]["source"] == "future_provider"
     assert ordinary_page.status_code == 200
-    assert ordinary_page.json()["total"] == 2
+    assert ordinary_page.json()["total"] == 3
     assert len(ordinary_page.json()["transfers"]) == 1
     assert ordinary_page.json()["transfers"][0]["source"] in {
         "trx_trc10",
         "trc20_trc721",
+        "trc1155",
     }
     assert invalid_source.status_code == 422
 

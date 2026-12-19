@@ -20,6 +20,15 @@ BASE_URL = "https://apilist.tronscanapi.com"
 TX_HASH = "a" * 64
 
 
+def _mock_empty_trc1155_page() -> None:
+    respx.get(f"{BASE_URL}/api/token_trc1155/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"total": 0, "rangeTotal": 0, "token_transfers": []},
+        )
+    )
+
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
@@ -147,6 +156,86 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
             },
         )
     )
+    respx.get(f"{BASE_URL}/api/token_trc1155/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "total": 3,
+                "rangeTotal": 3,
+                "token_transfers": [
+                    {
+                        "transaction_id": "9" * 64,
+                        "block_ts": 1791547203000,
+                        "from_address": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TExample1155Contract111111",
+                        "quant": "3",
+                        "approval_amount": "0",
+                        "event_type": "Transfer",
+                        "contract_type": "trc1155",
+                        "token_id": "42",
+                        "confirmed": True,
+                        "contractRet": "SUCCESS",
+                        "finalResult": "SUCCESS",
+                        "revert": False,
+                        "tokenInfo": {
+                            "tokenId": "TExample1155Contract111111",
+                            "tokenAbbr": "ART",
+                            "tokenName": "Example Multi Token",
+                            "tokenDecimal": 0,
+                            "tokenType": "trc721",
+                        },
+                    },
+                    {
+                        "transaction_id": "8" * 64,
+                        "block_ts": 1791547203100,
+                        "from_address": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TExample1155Contract111111",
+                        "quant": "0",
+                        "approval_amount": "1000",
+                        "event_type": "Approval",
+                        "contract_type": "trc1155",
+                        "token_id": "42",
+                        "confirmed": True,
+                        "contractRet": "SUCCESS",
+                        "finalResult": "SUCCESS",
+                        "revert": False,
+                        "tokenInfo": {
+                            "tokenId": "TExample1155Contract111111",
+                            "tokenAbbr": "ART",
+                            "tokenName": "Example Multi Token",
+                            "tokenDecimal": 0,
+                            "tokenType": "trc721",
+                        },
+                    },
+                    {
+                        "transaction_id": "7" * 64,
+                        "block_ts": 1791547203200,
+                        "from_address": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
+                        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                        "contract_address": "TExample1155Contract111111",
+                        "quant": "5",
+                        "approval_amount": "0",
+                        "event_type": "Transfer",
+                        "contract_type": "trc1155",
+                        "token_id": "42",
+                        "confirmed": False,
+                        "contractRet": "SUCCESS",
+                        "finalResult": "SUCCESS",
+                        "revert": False,
+                        "tokenInfo": {
+                            "tokenId": "TExample1155Contract111111",
+                            "tokenAbbr": "ART",
+                            "tokenName": "Example Multi Token",
+                            "tokenDecimal": 0,
+                            "tokenType": "trc721",
+                        },
+                    },
+                ],
+            },
+        )
+    )
     respx.get(f"{BASE_URL}/api/internal-transaction").mock(
         return_value=httpx.Response(
             200,
@@ -216,10 +305,16 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
             transfers = list(session.query(WalletTransfer).all())
             wallet = session.get(Wallet, ADDRESS)
 
-    assert fetched == 5
-    assert inserted == 5
-    assert len(transfers) == 5
-    assert {transfer.asset_type for transfer in transfers} == {"trx", "trc10", "trc20", "trc721"}
+    assert fetched == 6
+    assert inserted == 6
+    assert len(transfers) == 6
+    assert {transfer.asset_type for transfer in transfers} == {
+        "trx",
+        "trc10",
+        "trc20",
+        "trc721",
+        "trc1155",
+    }
     native_transfer = next(transfer for transfer in transfers if transfer.asset_type == "trx")
     assert native_transfer.decimals == 6
     assert native_transfer.token_symbol == ASSET_TRX.upper()
@@ -238,6 +333,12 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     assert nft_transfer.decimals == 0
     assert nft_transfer.token_id == str(965_650)
     assert nft_transfer.contract_address == "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj"
+    trc1155_transfer = next(transfer for transfer in transfers if transfer.source == "trc1155")
+    assert trc1155_transfer.asset_type == "trc1155"
+    assert trc1155_transfer.token_id == str(42)
+    assert trc1155_transfer.amount_raw == "3"
+    assert trc1155_transfer.decimals == 0
+    assert trc1155_transfer.raw_data["event_type"] == "Transfer"
     assert wallet is not None
     assert wallet.transfers_synced_at is not None
     assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
@@ -246,6 +347,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
+    _mock_empty_trc1155_page()
     respx.get(f"{BASE_URL}/api/transfer").mock(
         return_value=httpx.Response(
             200,
@@ -331,6 +433,7 @@ async def test_transfer_sync_does_not_advance_checkpoint_on_capped_total() -> No
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_keeps_identical_events_as_distinct_rows() -> None:
+    _mock_empty_trc1155_page()
     record = {
         "transactionHash": TX_HASH,
         "timestamp": 1791547200000,
@@ -385,6 +488,7 @@ async def test_transfer_sync_keeps_identical_events_as_distinct_rows() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_skips_unconfirmed_internal_records() -> None:
+    _mock_empty_trc1155_page()
     respx.get(f"{BASE_URL}/api/transfer").mock(
         return_value=httpx.Response(
             200,
@@ -499,6 +603,7 @@ def _trx_transfer_record(tx_hash: str, amount: int, timestamp: int) -> dict[str,
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_fetches_all_pages_and_advances_checkpoint() -> None:
+    _mock_empty_trc1155_page()
     first_page = respx.get(f"{BASE_URL}/api/transfer")
     first_page.side_effect = [
         httpx.Response(
@@ -560,6 +665,7 @@ async def test_transfer_sync_fetches_all_pages_and_advances_checkpoint() -> None
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_checkpoints_after_short_page_count_mismatch() -> None:
+    _mock_empty_trc1155_page()
     route = respx.get(f"{BASE_URL}/api/transfer")
     route.side_effect = [
         httpx.Response(
@@ -616,6 +722,7 @@ async def test_transfer_sync_checkpoints_after_short_page_count_mismatch() -> No
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_accepts_inaccurate_internal_pagination_counts() -> None:
+    _mock_empty_trc1155_page()
     respx.get(f"{BASE_URL}/api/transfer").mock(
         return_value=httpx.Response(200, json={"total": 0, "rangeTotal": 0, "data": []})
     )
@@ -657,3 +764,27 @@ async def test_transfer_sync_accepts_inaccurate_internal_pagination_counts() -> 
 
     assert fetched == 0
     assert inserted == 0
+
+
+def test_trc1155_normalization_rejects_non_integer_raw_quant() -> None:
+    record = {
+        "transaction_id": TX_HASH,
+        "block_ts": 1_791_547_201_000,
+        "from_address": ADDRESS,
+        "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+        "contract_address": "TExample1155Contract111111",
+        "quant": "1.5",
+        "contract_type": "trc1155",
+        "event_type": "Transfer",
+        "token_id": "42",
+        "tokenInfo": {
+            "tokenId": "TExample1155Contract111111",
+            "tokenAbbr": "ART",
+            "tokenName": "Example Multi Token",
+            "tokenDecimal": 0,
+            "tokenType": "trc721",
+        },
+    }
+
+    with pytest.raises(ValueError, match="no valid quant"):
+        _normalize_transfer("trc1155", record, 0)

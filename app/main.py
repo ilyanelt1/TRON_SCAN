@@ -266,11 +266,11 @@ def wallet_transfers(
     offset: Annotated[int, Query(ge=0)] = 0,
     asset_type: Annotated[
         str | None,
-        Query(pattern=r"^(trx|trc10|trc20|trc721)$"),
+        Query(pattern=r"^(trx|trc10|trc20|trc721|trc1155)$"),
     ] = None,
     source: Annotated[
         str | None,
-        Query(pattern=r"^(ordinary|internal|other|trx_trc10|trc20_trc721)$"),
+        Query(pattern=r"^(ordinary|internal|other|trx_trc10|trc20_trc721|trc1155)$"),
     ] = None,
     from_date: datetime | None = None,
     to_date: datetime | None = None,

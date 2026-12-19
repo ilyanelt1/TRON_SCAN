@@ -147,6 +147,28 @@ class TronScanClient:
             raise TronScanError("TronScan returned an unexpected token transfer page")
         return payload
 
+    async def get_trc1155_transfers(
+        self,
+        address: str,
+        limit: int,
+        start: int,
+        start_timestamp: int,
+        end_timestamp: int,
+    ) -> dict[str, Any]:
+        params: dict[str, str | int | bool] = {
+            "relatedAddress": address,
+            "limit": limit,
+            "start": start,
+            "start_timestamp": start_timestamp,
+            "end_timestamp": end_timestamp,
+            "direction": "all",
+            "confirm": "0",
+        }
+        payload = await self._get_json("/api/token_trc1155/transfers", params)
+        if not isinstance(payload.get("token_transfers"), list):
+            raise TronScanError("TronScan returned an unexpected TRC1155 transfer page")
+        return payload
+
     async def get_internal_transactions(
         self,
         address: str,
