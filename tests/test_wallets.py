@@ -466,10 +466,10 @@ def test_transactions_api_exposes_contract_activity_without_changing_transfer_an
         "amount_unit": "SUN",
         "amount_field": "balance",
         "lock": True,
-        "lock_period": 86400,
+        "lock_period_blocks": 86400,
     }
     assert staking["operation_summary"] == (
-        "Делегирование 2500000 SUN (ENERGY) → TReceiverAddress"
+        "Делегирование 2500000 SUN (ENERGY) → TReceiverAddress, срок 86400 блоков"
     )
 
     assert analytics.status_code == 200
