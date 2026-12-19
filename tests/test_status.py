@@ -1,5 +1,4 @@
 import pytest
-
 from app.status import is_confirmed_successful
 
 
