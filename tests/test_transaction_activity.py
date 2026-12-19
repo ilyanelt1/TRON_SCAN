@@ -74,7 +74,6 @@ def test_preserves_unknown_and_malformed_contract_types() -> None:
     }
 
 
-
 def test_decodes_stake_2_delegate_resource_from_fullnode_payload() -> None:
     result = describe_transaction(
         {
@@ -89,7 +88,7 @@ def test_decodes_stake_2_delegate_resource_from_fullnode_payload() -> None:
                             "balance": 2500000,
                             "resource": 1,
                             "lock": True,
-                            "lock_period_blocks": 86400,
+                            "lock_period": 86400,
                         }
                     },
                 }
@@ -110,7 +109,9 @@ def test_decodes_stake_2_delegate_resource_from_fullnode_payload() -> None:
         "lock": True,
         "lock_period_blocks": 86400,
     }
-    assert result["operation_summary"] == "Делегирование 2500000 SUN (ENERGY) → Treceiver, срок 86400 блоков"
+    assert result["operation_summary"] == (
+        "Делегирование 2500000 SUN (ENERGY) → Treceiver, срок 86400 блоков"
+    )
 
 
 def test_decodes_vote_witness_contract_and_vote_targets() -> None:
@@ -236,7 +237,6 @@ def test_unknown_contract_type_remains_visible_without_decoded_parameters() -> N
     assert result["activity_category"] == "unknown"
     assert result["operation_details"] is None
     assert result["operation_summary"] is None
-
 
 
 def test_decodes_governance_proposal_approval_and_revocation() -> None:
