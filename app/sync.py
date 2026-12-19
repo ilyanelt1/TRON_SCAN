@@ -85,6 +85,7 @@ async def sync_wallet(
     )
     try:
         fetched = 0
+        provider_records = 0
         inserted = 0
         offset = 0
         page_count_limit = min(
@@ -120,6 +121,7 @@ async def sync_wallet(
                 )
 
             fetched += len(normalized)
+            provider_records += len(records)
             inserted += save_transactions(session, address, normalized)
 
             page_record_count = len(records)
@@ -158,7 +160,8 @@ async def sync_wallet(
             "success",
             from_timestamp=int(from_date.timestamp() * 1000),
             to_timestamp=int(to_date.timestamp() * 1000),
-            fetched=fetched,
+            fetched=provider_records,
+            normalized=fetched,
             inserted=inserted,
         )
         return fetched, inserted
