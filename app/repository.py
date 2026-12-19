@@ -170,7 +170,6 @@ def mark_transfers_synced(
         session.commit()
 
 
-
 def save_contract_events(
     session: Session,
     address: str,
@@ -221,6 +220,7 @@ def mark_contract_events_synced(
     if _checkpoint_is_behind(wallet.contract_events_synced_at, synced_through):
         wallet.contract_events_synced_at = synced_through
         session.commit()
+
 
 def get_transaction(
     session: Session,
@@ -282,7 +282,6 @@ def query_transfers(
     return list(session.scalars(statement)), session.scalar(count_statement) or 0
 
 
-
 def query_contract_events(
     session: Session,
     address: str,
@@ -313,6 +312,7 @@ def query_contract_events(
         .offset(offset)
     )
     return list(session.scalars(statement)), session.scalar(count_statement) or 0
+
 
 def query_wallet_analytics(
     session: Session,
