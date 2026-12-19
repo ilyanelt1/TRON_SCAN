@@ -99,6 +99,9 @@ async def test_contract_event_sync_keeps_approval_separate_and_skips_transfer() 
     assert wallet is not None
     assert wallet.contract_events_synced_at is not None
     assert wallet.contract_events_synced_at.replace(tzinfo=UTC) == END
+    assert wallet.source_sync_status["contract_events"]["state"] == "success"
+    assert wallet.source_sync_status["contract_events"]["fetched"] == 3
+    assert wallet.source_sync_status["contract_events"]["normalized"] == 2
 
 
 @pytest.mark.asyncio
