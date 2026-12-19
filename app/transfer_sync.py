@@ -301,17 +301,6 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(value_info_list, list):
         raise ValueError("TronScan internal transaction has no valid valueInfoList")
 
-    base_hash = _optional_string(record, "internal_hash")
-    if base_hash is None:
-        base_hash = "|".join(
-            (
-                _required_string(record, "hash", 0),
-                str(record.get("timestamp", "")),
-                str(record.get("from", "")),
-                str(record.get("to", "")),
-            )
-        )
-
     original_token_list = _nested_dict(record, "token_list")
     if not value_info_list:
         # Some provider variants return an empty valueInfoList even though the
@@ -332,6 +321,16 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
         )
         if token_id is None:
             return []
+        base_hash = _optional_string(record, "internal_hash")
+        if base_hash is None:
+            base_hash = "|".join(
+                (
+                    _required_string(record, "hash", 0),
+                    str(record.get("timestamp", "")),
+                    str(record.get("from", "")),
+                    str(record.get("to", "")),
+                )
+            )
         token_info = dict(token_info)
         token_info.setdefault("tokenId", token_id)
         expanded_record = dict(record)
@@ -345,6 +344,16 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
         expanded_record["selected_value_info"] = None
         return [expanded_record]
 
+    base_hash = _optional_string(record, "internal_hash")
+    if base_hash is None:
+        base_hash = "|".join(
+            (
+                _required_string(record, "hash", 0),
+                str(record.get("timestamp", "")),
+                str(record.get("from", "")),
+                str(record.get("to", "")),
+            )
+        )
     expanded: list[dict[str, Any]] = []
     for index, value_info in enumerate(value_info_list):
         if not isinstance(value_info, dict):
