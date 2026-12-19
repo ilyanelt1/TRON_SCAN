@@ -315,13 +315,10 @@ async def test_sync_source_rejects_capped_total_without_range_total() -> None:
 
 
 @pytest.mark.asyncio
-async def test_sync_source_requires_both_pagination_totals() -> None:
+async def test_sync_source_accepts_a_single_pagination_total() -> None:
     fetcher = AsyncMock(return_value={"data": [], "total": 0})
-    with (
-        SessionLocal() as session,
-        pytest.raises(ValueError, match="incomplete trx_trc10 pagination"),
-    ):
-        await _sync_source(
+    with SessionLocal() as session:
+        result = await _sync_source(
             session,
             ADDRESS,
             NOW_MS,
@@ -332,6 +329,9 @@ async def test_sync_source_requires_both_pagination_totals() -> None:
             fetcher,
             "data",
         )
+
+    assert result == (0, 0)
+    fetcher.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -378,10 +378,13 @@ async def test_sync_source_rejects_inconsistent_provider_count() -> None:
 
 
 @pytest.mark.asyncio
-async def test_sync_source_stops_at_short_page_when_provider_count_disagrees() -> None:
+async def test_sync_source_rejects_short_page_when_provider_count_disagrees() -> None:
     fetcher = AsyncMock(return_value={"data": [], "total": 2, "rangeTotal": 2})
-    with SessionLocal() as session:
-        result = await _sync_source(
+    with (
+        SessionLocal() as session,
+        pytest.raises(RuntimeError, match="pagination ended early"),
+    ):
+        await _sync_source(
             session,
             ADDRESS,
             NOW_MS,
@@ -393,7 +396,6 @@ async def test_sync_source_stops_at_short_page_when_provider_count_disagrees() -
             "data",
         )
 
-    assert result == (0, 0)
     fetcher.assert_awaited_once()
 
 

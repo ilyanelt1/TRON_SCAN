@@ -28,9 +28,14 @@ logger = logging.getLogger(__name__)
 def _optional_count(value: object, field_name: str) -> int | None:
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int):
+    if isinstance(value, bool):
         raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
-    if value < 0:
+    if isinstance(value, str):
+        try:
+            value = int(value.strip())
+        except ValueError as exc:
+            raise ValueError(f"TronScan returned invalid {field_name} pagination metadata") from exc
+    if not isinstance(value, int) or value < 0:
         raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
     return value
 
@@ -380,10 +385,6 @@ async def _sync_source(
         else:
             range_total = _optional_count(page.get("rangeTotal"), f"{source} rangeTotal")
             total = _optional_count(page.get("total"), f"{source} total")
-            if (range_total is None or total is None) and not (
-                range_total is None and total == PROVIDER_MAX_OFFSET
-            ):
-                raise ValueError(f"TronScan returned incomplete {source} pagination metadata")
         reported_total = range_total if range_total is not None else total
 
         if range_total is not None and range_total > PROVIDER_MAX_OFFSET:
@@ -396,7 +397,7 @@ async def _sync_source(
                 f"{source} total reached the 10,000-record cap; "
                 "split the requested time range to verify completeness"
             )
-        if range_total is None and total is None:
+        if reported_total is None:
             logger.warning(
                 "provider_pagination_counts_unavailable source=%s address=%s; "
                 "using returned page length",
@@ -436,13 +437,9 @@ async def _sync_source(
 
         if page_record_count < page_size:
             if reported_total is not None and next_offset != reported_total:
-                logger.warning(
-                    "provider_pagination_count_mismatch source=%s address=%s "
-                    "reported_total=%s records_read=%s; stopping at short page",
-                    source,
-                    address,
-                    reported_total,
-                    next_offset,
+                raise RuntimeError(
+                    f"{source} pagination ended early: provider reported "
+                    f"{reported_total} records but returned {next_offset}"
                 )
             break
         if isinstance(reported_total, int) and next_offset >= reported_total:

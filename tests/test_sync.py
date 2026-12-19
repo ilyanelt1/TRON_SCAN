@@ -6,11 +6,25 @@ import respx
 from app.config import Settings
 from app.database import SessionLocal
 from app.models import Wallet
-from app.sync import sync_wallet
+from app.sync import _optional_count, sync_wallet
 from app.tronscan import TronScanClient
 
 ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 BASE_URL = "https://apilist.tronscanapi.com"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("0", 0), (" 7 ", 7), (7, 7), (None, None)],
+)
+def test_sync_optional_count_accepts_integer_strings(value: object, expected: int | None) -> None:
+    assert _optional_count(value, "total") == expected
+
+
+@pytest.mark.parametrize("value", ["invalid", "1.5", "-1", True, 1.5])
+def test_sync_optional_count_rejects_invalid_values(value: object) -> None:
+    with pytest.raises(ValueError, match="invalid total"):
+        _optional_count(value, "total")
 
 
 @pytest.mark.asyncio
@@ -384,7 +398,7 @@ async def test_sync_wallet_rejects_future_range() -> None:
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_sync_stops_at_short_page_when_provider_count_disagrees() -> None:
+async def test_sync_rejects_short_page_when_provider_count_disagrees() -> None:
     route = respx.get(f"{BASE_URL}/api/transaction")
     route.side_effect = [
         httpx.Response(
@@ -405,20 +419,18 @@ async def test_sync_stops_at_short_page_when_provider_count_disagrees() -> None:
 
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with SessionLocal() as session:
-            fetched, inserted = await sync_wallet(
-                session,
-                TronScanClient(Settings(), http_client),
-                Settings(),
-                ADDRESS,
-                start,
-                end,
-                2,
-            )
+            with pytest.raises(RuntimeError, match="pagination ended early"):
+                await sync_wallet(
+                    session,
+                    TronScanClient(Settings(), http_client),
+                    Settings(),
+                    ADDRESS,
+                    start,
+                    end,
+                    2,
+                )
             wallet = session.get(Wallet, ADDRESS)
             assert wallet is not None
-            assert wallet.last_synced_at is not None
-            assert wallet.last_synced_at.replace(tzinfo=UTC) == end
+            assert wallet.last_synced_at is None
 
-    assert fetched == 2
-    assert inserted == 2
     assert route.call_count == 2
