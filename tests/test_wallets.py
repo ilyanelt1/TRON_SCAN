@@ -361,7 +361,6 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
     assert invalid_source.status_code == 422
 
 
-
 def test_transactions_api_exposes_contract_activity_without_changing_transfer_analytics() -> None:
     contract_hash = "f" * 64
     staking_hash = "e" * 64
