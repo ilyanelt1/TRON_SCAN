@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from app.models import Wallet, WalletTransaction, WalletTransfer
+from app.models import Wallet, WalletActivityEvent, WalletTransaction, WalletTransfer
 
 ORDINARY_TRANSFER_SOURCES = ("trx_trc10", "trc20_trc721", "trc1155")
 KNOWN_TRANSFER_SOURCES = (*ORDINARY_TRANSFER_SOURCES, "internal")
@@ -417,3 +417,109 @@ def query_wallet_analytics(
         ],
         "counterparties": counterparty_rows,
     }
+
+
+
+def save_wallet_activity_events(
+    session: Session,
+    address: str,
+    events: list[dict[str, object]],
+) -> int:
+    if session.get(Wallet, address) is None:
+        session.add(Wallet(address=address, is_active=True))
+        session.flush()
+
+    inserted = 0
+    dialect = session.get_bind().dialect.name
+    required_fields = (
+        "source",
+        "activity_category",
+        "activity_type",
+        "event_key",
+        "tx_hash",
+        "block_timestamp",
+        "raw_data",
+    )
+    for index, event in enumerate(events):
+        missing = [field for field in required_fields if field not in event]
+        if missing:
+            raise ValueError(
+                f"wallet activity event at index {index} is missing: {', '.join(missing)}"
+            )
+        timestamp = event["block_timestamp"]
+        if not isinstance(timestamp, datetime) or timestamp.tzinfo is None:
+            raise ValueError(
+                f"wallet activity event at index {index} must have a timezone-aware block_timestamp"
+            )
+        raw_data = event["raw_data"]
+        if not isinstance(raw_data, dict):
+            raise ValueError(f"wallet activity event at index {index} has invalid raw_data")
+        normalized_data = event.get("normalized_data")
+        if normalized_data is not None and not isinstance(normalized_data, dict):
+            raise ValueError(
+                f"wallet activity event at index {index} has invalid normalized_data"
+            )
+
+        record = {"wallet_address": address, **event}
+        statement: Any
+        if dialect == "postgresql":
+            statement = (
+                pg_insert(WalletActivityEvent)
+                .values(**record)
+                .on_conflict_do_nothing(
+                    index_elements=["wallet_address", "source", "event_key"]
+                )
+            )
+        elif dialect == "sqlite":
+            statement = (
+                sqlite_insert(WalletActivityEvent)
+                .values(**record)
+                .on_conflict_do_nothing(
+                    index_elements=["wallet_address", "source", "event_key"]
+                )
+            )
+        else:
+            raise RuntimeError(f"unsupported database dialect: {dialect}")
+        result = session.execute(statement)
+        inserted += int(getattr(result, "rowcount", 0) or 0)
+
+    session.commit()
+    return inserted
+
+
+def query_wallet_activity_events(
+    session: Session,
+    address: str,
+    limit: int,
+    offset: int,
+    from_date: datetime | None,
+    to_date: datetime | None,
+    category: str | None = None,
+    source: str | None = None,
+    status: str | None = None,
+) -> tuple[list[WalletActivityEvent], int]:
+    filters = [WalletActivityEvent.wallet_address == address]
+    if from_date is not None:
+        filters.append(WalletActivityEvent.block_timestamp >= from_date)
+    if to_date is not None:
+        filters.append(WalletActivityEvent.block_timestamp <= to_date)
+    if category is not None:
+        filters.append(WalletActivityEvent.activity_category == category)
+    if source is not None:
+        filters.append(WalletActivityEvent.source == source)
+    if status is not None:
+        filters.append(WalletActivityEvent.status == status)
+
+    count_statement = select(func.count()).select_from(WalletActivityEvent).where(*filters)
+    statement = (
+        select(WalletActivityEvent)
+        .where(*filters)
+        .order_by(
+            WalletActivityEvent.block_timestamp.desc(),
+            WalletActivityEvent.tx_hash,
+            WalletActivityEvent.event_key,
+        )
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(session.scalars(statement)), session.scalar(count_statement) or 0
