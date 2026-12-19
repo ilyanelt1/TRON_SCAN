@@ -766,7 +766,6 @@ async def test_transfer_sync_accepts_inaccurate_internal_pagination_counts() -> 
     assert inserted == 0
 
 
-
 def test_trc1155_normalization_rejects_non_integer_raw_quant() -> None:
     record = {
         "transaction_id": TX_HASH,
