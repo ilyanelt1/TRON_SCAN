@@ -111,7 +111,6 @@ class WalletTransfer(Base):
     wallet: Mapped[Wallet] = relationship(back_populates="transfers")
 
 
-
 class WalletContractEvent(Base):
     __tablename__ = "wallet_contract_events"
     __table_args__ = (
