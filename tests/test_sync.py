@@ -17,9 +17,7 @@ BASE_URL = "https://apilist.tronscanapi.com"
     ("value", "expected"),
     [("0", 0), (" 7 ", 7), (7, 7), (None, None)],
 )
-def test_sync_optional_count_accepts_integer_strings(
-    value: object, expected: int | None
-) -> None:
+def test_sync_optional_count_accepts_integer_strings(value: object, expected: int | None) -> None:
     assert _optional_count(value, "total") == expected
 
 
