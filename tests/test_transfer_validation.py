@@ -180,7 +180,7 @@ def test_normalize_trx_transfer_accepts_missing_optional_token_info() -> None:
 
     normalized = _normalize_transfer("trx_trc10", record, 0)
 
-    assert normalized["asset_type"] == ASSET_TRX
+    assert normalized["asset_type"] == "trx"
     assert normalized["decimals"] == 6
     assert normalized["token_symbol"] == "TRX"
     assert normalized["amount_raw"] == "1000"
