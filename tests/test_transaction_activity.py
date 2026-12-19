@@ -236,3 +236,35 @@ def test_unknown_contract_type_remains_visible_without_decoded_parameters() -> N
     assert result["activity_category"] == "unknown"
     assert result["operation_details"] is None
     assert result["operation_summary"] is None
+
+
+
+def test_decodes_governance_proposal_approval_and_revocation() -> None:
+    approved = describe_transaction(
+        {
+            "contractType": 17,
+            "contractData": {
+                "proposal_id": 12,
+                "is_add_approval": True,
+            },
+        }
+    )
+    revoked = describe_transaction(
+        {
+            "contractType": 17,
+            "contractData": {
+                "proposal_id": 12,
+                "is_add_approval": False,
+            },
+        }
+    )
+    unspecified = describe_transaction(
+        {
+            "contractType": 17,
+            "contractData": {"proposal_id": 12},
+        }
+    )
+
+    assert approved["operation_summary"] == "Подтверждение proposal 12"
+    assert revoked["operation_summary"] == "Отзыв подтверждения proposal 12"
+    assert unspecified["operation_summary"] == "Изменение подтверждения proposal 12"
