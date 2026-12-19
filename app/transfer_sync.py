@@ -167,7 +167,9 @@ def _normalize_transfer(
             token_id = _required_string(token_info, "tokenId", index)
             decimals = _required_decimals(token_info, "tokenDecimal", index)
             if token_type != ASSET_TRC10:
-                raise ValueError(f"TronScan transfer at index {index} has an unsupported token type")
+                raise ValueError(
+                    f"TronScan transfer at index {index} has an unsupported token type"
+                )
             asset_type = ASSET_TRC10
             token_name = _required_string(token_info, "tokenName", index)
             token_symbol = _required_string(token_info, "tokenAbbr", index)
