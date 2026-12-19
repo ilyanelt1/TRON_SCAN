@@ -89,17 +89,14 @@ def describe_transaction(raw_data: Mapping[str, Any]) -> dict[str, object]:
 
     contract_data = _mapping(raw_data.get("contractData"))
     trigger_info = _mapping(raw_data.get("trigger_info"))
-    contract_address = (
-        _optional_text(contract_data.get("contract_address"))
-        or _optional_text(trigger_info.get("contract_address"))
+    contract_address = _optional_text(contract_data.get("contract_address")) or _optional_text(
+        trigger_info.get("contract_address")
     )
-    method_name = (
-        _optional_text(trigger_info.get("methodName"))
-        or _optional_text(trigger_info.get("method_name"))
+    method_name = _optional_text(trigger_info.get("methodName")) or _optional_text(
+        trigger_info.get("method_name")
     )
-    execution_status = (
-        _optional_text(raw_data.get("contractRet"))
-        or _optional_text(raw_data.get("result"))
+    execution_status = _optional_text(raw_data.get("contractRet")) or _optional_text(
+        raw_data.get("result")
     )
     confirmed_value = raw_data.get("confirmed")
     reverted_value = raw_data.get("revert")
