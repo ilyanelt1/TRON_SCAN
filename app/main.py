@@ -1,10 +1,13 @@
+import csv
+import io
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path as FilePath
 from typing import Annotated
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Path, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -85,6 +88,246 @@ def wallet_analytics(
     validate_tron_address(address)
     analytics = query_wallet_analytics(session, address, start, end)
     return WalletAnalyticsResponse.model_validate(analytics)
+
+
+def _csv_cell(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        text_value = "true" if value else "false"
+    elif isinstance(value, (dict, list)):
+        text_value = json.dumps(value, ensure_ascii=False, sort_keys=True)
+    else:
+        text_value = str(value)
+    if text_value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text_value
+    return text_value
+
+
+@app.get(
+    "/api/v1/wallets/{address}/export.csv",
+    response_class=Response,
+    tags=["exports"],
+)
+def export_wallet_csv(
+    address: WalletAddress,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+    session: Session = Depends(get_db),
+) -> Response:
+    if from_date is not None and from_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="from_date must include a timezone")
+    if to_date is not None and to_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="to_date must include a timezone")
+    if from_date is not None:
+        from_date = from_date.astimezone(UTC)
+    if to_date is not None:
+        to_date = to_date.astimezone(UTC)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    validate_tron_address(address)
+
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "record_type",
+            "timestamp_utc",
+            "source",
+            "asset_type",
+            "token_symbol",
+            "token_name",
+            "contract_address",
+            "token_id",
+            "decimals",
+            "direction",
+            "from_address",
+            "to_address",
+            "amount_raw",
+            "event_type",
+            "contract_type",
+            "contract_type_name",
+            "activity_category",
+            "method_name",
+            "execution_status",
+            "is_confirmed",
+            "is_reverted",
+            "operation_summary",
+            "tx_hash",
+        ]
+    )
+
+    def write_record(*values: object) -> None:
+        writer.writerow([_csv_cell(value) for value in values])
+
+    page_size = 1000
+    offset = 0
+    while True:
+        transactions, total = query_transactions(
+            session,
+            address,
+            page_size,
+            offset,
+            from_date,
+            to_date,
+        )
+        for transaction in transactions:
+            activity = describe_transaction(transaction.raw_data, transaction.details_data)
+            direction = (
+                "self"
+                if transaction.from_address == address and transaction.to_address == address
+                else "out"
+                if transaction.from_address == address
+                else "in"
+                if transaction.to_address == address
+                else "other"
+            )
+            operation_summary = activity.get("operation_summary")
+            if operation_summary is None:
+                operation_summary = activity.get("operation_details")
+            status = (
+                "REVERT"
+                if activity.get("is_reverted") is True
+                else "UNCONFIRMED"
+                if activity.get("is_confirmed") is False
+                else activity.get("execution_status")
+            )
+            write_record(
+                "on_chain_transaction",
+                transaction.block_timestamp.isoformat(),
+                "tronscan",
+                "",
+                "",
+                "",
+                activity.get("contract_address"),
+                "",
+                "",
+                direction,
+                transaction.from_address,
+                transaction.to_address,
+                transaction.amount,
+                "",
+                activity.get("contract_type"),
+                activity.get("contract_type_name"),
+                activity.get("activity_category"),
+                activity.get("method_name"),
+                status,
+                activity.get("is_confirmed"),
+                activity.get("is_reverted"),
+                operation_summary,
+                transaction.tx_hash,
+            )
+        offset += len(transactions)
+        if not transactions or offset >= total:
+            break
+
+    offset = 0
+    while True:
+        transfers, total = query_transfers(
+            session,
+            address,
+            page_size,
+            offset,
+            from_date,
+            to_date,
+            None,
+            None,
+        )
+        for transfer in transfers:
+            direction = (
+                "self"
+                if transfer.from_address == address and transfer.to_address == address
+                else "in"
+                if transfer.to_address == address
+                else "out"
+                if transfer.from_address == address
+                else "other"
+            )
+            write_record(
+                "transfer",
+                transfer.block_timestamp.isoformat(),
+                transfer.source,
+                transfer.asset_type,
+                transfer.token_symbol,
+                transfer.token_name,
+                transfer.contract_address,
+                transfer.token_id,
+                transfer.decimals,
+                direction,
+                transfer.from_address,
+                transfer.to_address,
+                transfer.amount_raw,
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                transfer.tx_hash,
+            )
+        offset += len(transfers)
+        if not transfers or offset >= total:
+            break
+
+    offset = 0
+    while True:
+        events, total = query_contract_events(
+            session,
+            address,
+            page_size,
+            offset,
+            from_date,
+            to_date,
+            None,
+        )
+        for event in events:
+            direction = (
+                "self"
+                if event.from_address == address and event.to_address == address
+                else "in"
+                if event.to_address == address
+                else "out"
+                if event.from_address == address
+                else "other"
+            )
+            write_record(
+                "contract_event",
+                event.block_timestamp.isoformat(),
+                event.source,
+                "",
+                event.token_symbol,
+                event.token_name,
+                event.contract_address,
+                "",
+                event.decimals,
+                direction,
+                event.from_address,
+                event.to_address,
+                event.value_raw,
+                event.event_type,
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                event.tx_hash,
+            )
+        offset += len(events)
+        if not events or offset >= total:
+            break
+
+    return Response(
+        content="\ufeff" + output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="tronscan-{address}.csv"'},
+    )
 
 
 @app.get("/health/live", tags=["health"])
