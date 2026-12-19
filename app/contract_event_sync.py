@@ -91,21 +91,25 @@ def _normalize_event(
         if isinstance(candidate, (str, int)) and not isinstance(candidate, bool):
             provider_event_id = str(candidate)
             break
-    identity = provider_event_id or "|".join(
-        (
-            tx_hash,
-            event_type,
-            contract_address,
-            timestamp.isoformat(),
-            from_address,
-            to_address,
-            value_raw or "",
+    if provider_event_id is not None:
+        event_identity = f"{tx_hash}|{contract_address}|{provider_event_id}"
+        event_key = sha256(f"{SOURCE}|{event_identity}".encode()).hexdigest()
+    else:
+        identity = "|".join(
+            (
+                tx_hash,
+                event_type,
+                contract_address,
+                timestamp.isoformat(),
+                from_address,
+                to_address,
+                value_raw or "",
+            )
         )
-    )
-    base_key = sha256(f"{SOURCE}|{identity}".encode()).hexdigest()
-    occurrence = occurrence_counts.get(base_key, 0)
-    occurrence_counts[base_key] = occurrence + 1
-    event_key = sha256(f"{base_key}|occurrence:{occurrence}".encode()).hexdigest()
+        base_key = sha256(f"{SOURCE}|{identity}".encode()).hexdigest()
+        occurrence = occurrence_counts.get(base_key, 0)
+        occurrence_counts[base_key] = occurrence + 1
+        event_key = sha256(f"{base_key}|occurrence:{occurrence}".encode()).hexdigest()
 
     return {
         "source": SOURCE,
