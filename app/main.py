@@ -489,6 +489,56 @@ def wallets(session: Session = Depends(get_db)) -> list[WalletTrackResponse]:
 
 
 @app.get(
+    "/api/v1/wallets/{address}/sync-status",
+    tags=["wallets"],
+)
+def wallet_sync_status(
+    address: WalletAddress,
+    session: Session = Depends(get_db),
+) -> dict[str, object]:
+    validate_tron_address(address)
+    wallet = session.get(Wallet, address)
+    if wallet is None:
+        raise HTTPException(status_code=404, detail="Wallet is not tracked")
+
+    settings = get_settings()
+    sources = dict(wallet.source_sync_status or {})
+    for source in (
+        "transactions",
+        "trx_trc10",
+        "trc20_trc721",
+        "trc1155",
+        "internal",
+        "contract_events",
+    ):
+        if source in sources:
+            continue
+        if source == "contract_events" and (
+            settings.trongrid_api_key is None
+            or not settings.trongrid_api_key.get_secret_value()
+        ):
+            sources[source] = {"state": "disabled_missing_api_key"}
+        else:
+            sources[source] = {"state": "not_synced"}
+
+    return {
+        "address": address,
+        "checkpoints": {
+            "transactions": wallet.last_synced_at.isoformat()
+            if wallet.last_synced_at is not None
+            else None,
+            "transfers": wallet.transfers_synced_at.isoformat()
+            if wallet.transfers_synced_at is not None
+            else None,
+            "contract_events": wallet.contract_events_synced_at.isoformat()
+            if wallet.contract_events_synced_at is not None
+            else None,
+        },
+        "sources": sources,
+    }
+
+
+@app.get(
     "/api/v1/wallets/{address}/transactions",
     response_model=TransactionListResponse,
     tags=["transactions"],
