@@ -306,6 +306,10 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
         f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
         params={"asset_type": "trc20"},
     )
+    trc1155_asset = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"asset_type": "trc1155"},
+    )
 
     ordinary = client.get(
         f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
@@ -341,6 +345,9 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
     assert response.status_code == 200
     assert response.json()["total"] == 1
     assert response.json()["transfers"][0]["token_symbol"] == USDT_SYMBOL
+    assert trc1155_asset.status_code == 200
+    assert trc1155_asset.json()["total"] == 1
+    assert trc1155_asset.json()["transfers"][0]["asset_type"] == "trc1155"
     assert ordinary.status_code == 200
     assert ordinary.json()["total"] == 2
     assert ordinary.json()["source"] == "ordinary"
