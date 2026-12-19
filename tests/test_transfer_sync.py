@@ -183,7 +183,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                             "tokenAbbr": "ART",
                             "tokenName": "Example Multi Token",
                             "tokenDecimal": 0,
-                            "tokenType": "trc721"
+                            "tokenType": "trc721",
                         }
                     },
                     {
@@ -206,7 +206,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                             "tokenAbbr": "ART",
                             "tokenName": "Example Multi Token",
                             "tokenDecimal": 0,
-                            "tokenType": "trc721"
+                            "tokenType": "trc721",
                         }
                     },
                     {
@@ -229,7 +229,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                             "tokenAbbr": "ART",
                             "tokenName": "Example Multi Token",
                             "tokenDecimal": 0,
-                            "tokenType": "trc721"
+                            "tokenType": "trc721",
                         }
                     }
                 ],
@@ -333,9 +333,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     assert nft_transfer.decimals == 0
     assert nft_transfer.token_id == str(965_650)
     assert nft_transfer.contract_address == "TXLAQ63Xg1NAzckPwKHvzw7CSEmLMEqcdj"
-    trc1155_transfer = next(
-        transfer for transfer in transfers if transfer.source == "trc1155"
-    )
+    trc1155_transfer = next(transfer for transfer in transfers if transfer.source == "trc1155")
     assert trc1155_transfer.asset_type == "trc1155"
     assert trc1155_transfer.token_id == str(42)
     assert trc1155_transfer.amount_raw == "3"
