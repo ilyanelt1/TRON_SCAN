@@ -46,6 +46,12 @@ The check validates the fields currently read by this project, not every optiona
 TronScan. Empty arrays are valid responses. A schema mismatch or HTTP error fails the command;
 inspect the endpoint documentation and update the importer and its fixtures before retrying.
 
+The provider may mark pagination counters as unreliable with `totalHitsAccurate=false`,
+and return `total=-1` or `rangeTotal=-1`. The smoke check treats those values as unavailable
+metadata rather than rejecting a valid response envelope. It still validates the returned sample
+records. A successful smoke check is a schema/sample check, not proof that the full history was
+retrieved.
+
 ## Pagination facts verified against TronScan docs
 
 The current endpoint documentation describes `start + limit <= 10000`, a maximum page size of
