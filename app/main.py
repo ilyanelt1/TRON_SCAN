@@ -546,8 +546,7 @@ def wallet_sync_status(
         "contract_events",
     ):
         if source == "contract_events" and (
-            settings.trongrid_api_key is None
-            or not settings.trongrid_api_key.get_secret_value()
+            settings.trongrid_api_key is None or not settings.trongrid_api_key.get_secret_value()
         ):
             previous = sources.get(source)
             sources[source] = (
