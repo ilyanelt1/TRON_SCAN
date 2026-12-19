@@ -161,6 +161,7 @@ async def sync_wallet_contract_events(
         seen_fingerprints: set[str] = set()
         occurrence_counts: dict[str, int] = {}
         fetched = 0
+        provider_records = 0
         inserted = 0
 
         for page_number in range(settings.max_sync_pages):
@@ -175,6 +176,7 @@ async def sync_wallet_contract_events(
             if len(records) > settings.trongrid_page_size:
                 raise TronGridError("TronGrid returned more records than the requested page size")
 
+            provider_records += len(records)
             normalized: list[dict[str, object]] = []
             for index, item in enumerate(records):
                 if not isinstance(item, dict):
@@ -215,7 +217,8 @@ async def sync_wallet_contract_events(
             "success",
             from_timestamp=min_timestamp,
             to_timestamp=max_timestamp,
-            fetched=fetched,
+            fetched=provider_records,
+            normalized=fetched,
             inserted=inserted,
         )
         return fetched, inserted
