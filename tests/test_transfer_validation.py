@@ -174,15 +174,21 @@ def test_expand_internal_record_rejects_invalid_call_value() -> None:
         _expand_internal_record(record)
 
 
-def test_normalize_trx_transfer_rejects_missing_token_info() -> None:
+def test_normalize_trx_transfer_accepts_missing_optional_token_info() -> None:
     record = trx_record()
     record.pop("tokenInfo")
-    with pytest.raises(ValueError, match="no tokenInfo"):
-        _normalize_transfer("trx_trc10", record, 0)
+
+    normalized = _normalize_transfer("trx_trc10", record, 0)
+
+    assert normalized["asset_type"] == ASSET_TRX
+    assert normalized["decimals"] == 6
+    assert normalized["token_symbol"] == "TRX"
+    assert normalized["amount_raw"] == "1000"
 
 
 def test_normalize_trx_transfer_rejects_unsupported_token_type() -> None:
     record = trx_record()
+    record["tokenName"] = "Example Token"
     info = record["tokenInfo"]
     assert isinstance(info, dict)
     info["tokenType"] = "unexpected"
