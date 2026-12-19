@@ -120,15 +120,6 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
     assert payload["unique_counterparties"] == 2
     assert payload["source_breakdown"] == [
         {
-            "source": "internal",
-            "category": "internal",
-            "events": 1,
-            "incoming_events": 1,
-            "outgoing_events": 0,
-            "self_transfer_events": 0,
-            "unique_counterparties": 1,
-        },
-        {
             "source": "future_provider",
             "category": "other",
             "events": 1,
@@ -136,6 +127,15 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
             "outgoing_events": 0,
             "self_transfer_events": 0,
             "unique_counterparties": 0,
+        },
+        {
+            "source": "internal",
+            "category": "internal",
+            "events": 1,
+            "incoming_events": 1,
+            "outgoing_events": 0,
+            "self_transfer_events": 0,
+            "unique_counterparties": 1,
         },
         {
             "source": "trc20_trc721",
