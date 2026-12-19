@@ -195,7 +195,7 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
     trc1155_asset = next(
         asset for asset in payload["assets"] if asset["source"] == "trc1155"
     )
-    assert trc1155_asset["token_id"] == "42"
+    assert trc1155_asset["token_id"] == str(42)
     assert trc1155_asset["incoming_amount_raw"] == "3"
     assert usdt["incoming_amount_raw"] == "2500000"
     assert usdt["outgoing_amount_raw"] == "500000"
