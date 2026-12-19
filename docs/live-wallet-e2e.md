@@ -54,8 +54,13 @@ TRC1155, and internal transactions. For each completed source:
 
 - `fetched` is the number of records returned by the provider;
 - `normalized` is the number of importer records after filtering/expansion;
-- `inserted` is the number of new database rows;
+- `inserted` is the number of new database rows from the latest successful attempt;
 - `state` is `success`, `failed`, or `running`.
+
+When an attempt is running or failed, the current-attempt counts are `null`; the previous
+successful counters remain available as `last_success_fetched`, `last_success_normalized`,
+and `last_success_inserted`, together with the last successful time window. A failed request
+must never be interpreted as a successful empty result.
 
 A successful internal source with `fetched: 0` means the provider returned an empty page for that
 time range. `not_synced` means no successful attempt has been recorded. These states must not be
