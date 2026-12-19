@@ -70,6 +70,8 @@ GET /api/v1/wallets/{address}/transactions?from_date=2026-12-01T00:00:00Z&to_dat
 
 The date bounds are inclusive. This endpoint queries the local database; synchronize the wallet for the desired interval first. Results are ordered newest first. Pagination is bounded to 50 rows per request. TronScan's transaction-list API limits each page to 50 records and caps the requested offset range at 10,000. If the matching range exceeds that provider window, split the date range into smaller intervals; incomplete intervals are not marked as synchronized.
 
+Each transaction response also decodes the top-level `contractType` into `contract_type_name` and `activity_category`, preserving unknown future values as unclassified activity. Contract target, method name, confirmation and execution result are exposed when TronScan supplies them. The dashboard displays this transaction list separately from normalized transfer events. A smart-contract call that emits token transfers therefore appears once as a parent transaction and separately as one or more transfer events; these are different levels of the same activity and are not added together in transfer analytics.
+
 ### Wallet analytics
 
 ```http
