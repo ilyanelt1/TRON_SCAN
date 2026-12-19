@@ -182,3 +182,44 @@ def test_validate_page_accepts_one_accurate_count() -> None:
     assert len(records) == 1
     assert total == 1
     assert range_total is None
+
+
+def test_validate_internal_record_accepts_token_id_from_parent_token_list() -> None:
+    record = {
+        "hash": "a" * 64,
+        "internal_hash": "b" * 64,
+        "timestamp": 1_800_000_000_000,
+        "from": "Tfrom",
+        "to": "Tto",
+        "token_list": {
+            "token_id": "_",
+            "call_value": 750000,
+            "tokenInfo": {
+                "tokenAbbr": "TRX",
+                "tokenName": "TRON",
+                "tokenDecimal": 6,
+                "tokenType": "trc10",
+            },
+        },
+        "valueInfoList": [
+            {
+                "callValue": 750000,
+                "tokenInfo": {
+                    "tokenAbbr": "TRX",
+                    "tokenName": "TRON",
+                    "tokenDecimal": 6,
+                    "tokenType": "trc10",
+                },
+            }
+        ],
+    }
+
+    records, total, range_total = _validate_page(
+        "internal",
+        {"data": [record], "total": 1, "rangeTotal": 1},
+        "data",
+    )
+
+    assert records == [record]
+    assert total == 1
+    assert range_total == 1
