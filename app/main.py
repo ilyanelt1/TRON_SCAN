@@ -3,7 +3,7 @@ import io
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path as FilePath
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Path, Query
@@ -440,11 +440,10 @@ def export_wallet_csv(
         "internal",
         "contract_events",
     ):
-        metadata = source_statuses.get(source)
-        if not isinstance(metadata, dict):
-            metadata = {"state": "not_recorded"}
-        else:
-            metadata = dict(metadata)
+        metadata_value = source_statuses.get(source)
+        metadata: dict[str, Any] = (
+            dict(metadata_value) if isinstance(metadata_value, dict) else {"state": "not_recorded"}
+        )
         if source == "contract_events" and (
             settings.trongrid_api_key is None
             or not settings.trongrid_api_key.get_secret_value()
