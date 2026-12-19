@@ -35,4 +35,6 @@ def test_dashboard_displays_source_filter_and_activity_categories() -> None:
     assert "analytics.ordinary_events" in response.text
     assert "analytics.internal_events" in response.text
     assert "sourceLabel(transfer.source)" in response.text
+    assert "cell(row, sourceLabel(asset.source))" in response.text
+    assert "Сводка операций" in response.text
     assert 'transferParams.set("source", source)' in response.text
