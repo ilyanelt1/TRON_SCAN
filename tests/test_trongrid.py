@@ -1,9 +1,6 @@
-from datetime import UTC, datetime
-
 import httpx
 import pytest
 import respx
-
 from app.config import Settings
 from app.trongrid import TronGridClient, TronGridError
 
