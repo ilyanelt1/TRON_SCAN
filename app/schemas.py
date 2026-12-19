@@ -85,6 +85,7 @@ class TransferListResponse(BaseModel):
     limit: int
     offset: int
     asset_type: str | None
+    source: str | None
     from_date: datetime | None
     to_date: datetime | None
     transfers: list[TransferResponse]
@@ -112,11 +113,25 @@ class CounterpartyAnalyticsResponse(BaseModel):
     outgoing_events: int
 
 
+class SourceAnalyticsResponse(BaseModel):
+    source: str
+    category: str
+    events: int
+    incoming_events: int
+    outgoing_events: int
+    self_transfer_events: int
+    unique_counterparties: int
+
+
 class WalletAnalyticsResponse(BaseModel):
     address: str
     from_date: datetime
     to_date: datetime
     total_events: int
+    ordinary_events: int
+    internal_events: int
+    other_events: int
+    source_breakdown: list[SourceAnalyticsResponse]
     incoming_events: int
     outgoing_events: int
     self_transfer_events: int
