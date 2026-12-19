@@ -25,7 +25,7 @@ def _install_shutdown_handlers(stop_event: asyncio.Event) -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         try:
             loop.add_signal_handler(sig, stop_event.set)
-        except NotImplementedError, RuntimeError:
+        except (NotImplementedError, RuntimeError):
             logger.debug("worker_signal_handler_unavailable signal=%s", sig.name)
 
 
@@ -42,7 +42,7 @@ async def run_worker() -> None:
             )
         )
         client = TronScanClient(settings, http_client)
-        trongrid_client = None
+        trongrid_client: TronGridClient | None = None
         if settings.trongrid_api_key is not None and settings.trongrid_api_key.get_secret_value():
             trongrid_http_client = await stack.enter_async_context(
                 httpx.AsyncClient(
