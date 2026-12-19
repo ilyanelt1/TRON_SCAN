@@ -20,6 +20,14 @@ class TransactionResponse(BaseModel):
     from_address: str | None
     to_address: str | None
     amount: str | None
+    contract_type: int | None = None
+    contract_type_name: str | None = None
+    activity_category: str = "unknown"
+    contract_address: str | None = None
+    method_name: str | None = None
+    execution_status: str | None = None
+    is_confirmed: bool | None = None
+    is_reverted: bool | None = None
 
 
 class TransactionListResponse(BaseModel):
