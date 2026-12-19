@@ -17,6 +17,7 @@ def record_source_sync_status(
     from_timestamp: int | None = None,
     to_timestamp: int | None = None,
     fetched: int | None = None,
+    normalized: int | None = None,
     inserted: int | None = None,
     error: Exception | None = None,
 ) -> None:
@@ -43,6 +44,7 @@ def record_source_sync_status(
             {
                 "last_success_at": now,
                 "fetched": fetched or 0,
+                "normalized": normalized if normalized is not None else fetched or 0,
                 "inserted": inserted or 0,
             }
         )
