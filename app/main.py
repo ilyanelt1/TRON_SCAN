@@ -181,9 +181,8 @@ async def synchronize_wallet(
     if end > datetime.now(UTC):
         raise HTTPException(status_code=422, detail="to_date must not be in the future")
 
-    contract_events_enabled = (
-        settings.trongrid_api_key is not None
-        and bool(settings.trongrid_api_key.get_secret_value())
+    contract_events_enabled = settings.trongrid_api_key is not None and bool(
+        settings.trongrid_api_key.get_secret_value()
     )
     contract_events_fetched = 0
     contract_events_inserted = 0
