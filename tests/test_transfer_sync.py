@@ -48,7 +48,7 @@ def test_optional_count_rejects_invalid_values(value: object) -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_rejects_short_page_when_provider_count_disagrees() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -81,13 +81,13 @@ async def test_transfer_sync_rejects_short_page_when_provider_count_disagrees() 
 @pytest.mark.asyncio
 @respx.mock
 async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
             json={
                 "total": 1,
                 "rangeTotal": 1,
-                "data": [
+                "Data": [
                     {
                         "id": "",
                         "transactionHash": TX_HASH,
@@ -98,13 +98,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "tokenName": "_",
                         "contractRet": "SUCCESS",
                         "revert": False,
-                        "tokenInfo": {
-                            "tokenId": "_",
-                            "tokenAbbr": "TRX",
-                            "tokenName": "TRON",
-                            "tokenDecimal": 6,
-                            "tokenType": "trc10",
-                        },
+                        "tokenInfo": {}
                     }
                 ],
             },
@@ -404,7 +398,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
 @respx.mock
 async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
     _mock_empty_trc1155_page()
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -460,7 +454,7 @@ async def test_transfer_sync_is_idempotent_for_overlapping_ranges() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_sync_does_not_advance_checkpoint_on_capped_total() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
             json={"total": 10_000, "data": []},
@@ -507,7 +501,7 @@ async def test_transfer_sync_keeps_identical_events_as_distinct_rows() -> None:
             "tokenType": "trc10",
         },
     }
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
             json={"total": 2, "rangeTotal": 2, "data": [record, record]},
@@ -545,7 +539,7 @@ async def test_transfer_sync_keeps_identical_events_as_distinct_rows() -> None:
 @respx.mock
 async def test_transfer_sync_skips_unconfirmed_internal_records() -> None:
     _mock_empty_trc1155_page()
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(
             200,
             json={"total": 0, "rangeTotal": 0, "data": []},
@@ -660,7 +654,7 @@ def _trx_transfer_record(tx_hash: str, amount: int, timestamp: int) -> dict[str,
 @respx.mock
 async def test_transfer_sync_fetches_all_pages_and_advances_checkpoint() -> None:
     _mock_empty_trc1155_page()
-    first_page = respx.get(f"{BASE_URL}/api/transfer")
+    first_page = respx.get(f"{BASE_URL}/api/asset/transfer")
     first_page.side_effect = [
         httpx.Response(
             200,
@@ -722,7 +716,7 @@ async def test_transfer_sync_fetches_all_pages_and_advances_checkpoint() -> None
 @respx.mock
 async def test_transfer_sync_does_not_checkpoint_after_short_page_count_mismatch() -> None:
     _mock_empty_trc1155_page()
-    route = respx.get(f"{BASE_URL}/api/transfer")
+    route = respx.get(f"{BASE_URL}/api/asset/transfer")
     route.side_effect = [
         httpx.Response(
             200,
@@ -777,7 +771,7 @@ async def test_transfer_sync_does_not_checkpoint_after_short_page_count_mismatch
 @respx.mock
 async def test_transfer_sync_accepts_inaccurate_internal_pagination_counts() -> None:
     _mock_empty_trc1155_page()
-    respx.get(f"{BASE_URL}/api/transfer").mock(
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
         return_value=httpx.Response(200, json={"total": 0, "rangeTotal": 0, "data": []})
     )
     respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
