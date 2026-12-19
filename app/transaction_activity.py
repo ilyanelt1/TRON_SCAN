@@ -179,10 +179,10 @@ def _decode_permission_changes(parameters: Mapping[str, Any]) -> dict[str, objec
     return result
 
 
-def _decode_votes(value: object) -> list[dict[str, object]]:
+def _decode_votes(value: object) -> list[dict[str, str | int]]:
     if not isinstance(value, list):
         return []
-    votes: list[dict[str, object]] = []
+    votes: list[dict[str, str | int]] = []
     for item in value:
         vote = _mapping(item)
         address = _optional_text(vote.get("vote_address"))
@@ -245,7 +245,7 @@ def _operation_details(
         votes = _decode_votes(parameters.get("votes"))
         if votes:
             details["votes"] = votes
-            details["vote_count"] = sum(vote["count"] for vote in votes)
+            details["vote_count"] = sum(int(vote["count"]) for vote in votes)
     if contract_type_name in {"ProposalApproveContract", "ProposalDeleteContract"}:
         add_approval = parameters.get("is_add_approval")
         if isinstance(add_approval, bool):
