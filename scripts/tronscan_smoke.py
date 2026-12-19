@@ -41,7 +41,8 @@ def _require_token_info(
     if not isinstance(token_info, dict):
         raise ValueError(f"{source}[{index}] has no valid {parent_key}")
     keys = ("tokenId", "tokenAbbr", "tokenName", "tokenType")
-    for key in keys if require_token_id else keys[1:]:
+    required_keys = keys if require_token_id else keys[1:]
+    for key in required_keys:
         _require_string(token_info, key, source, index)
     decimals = token_info.get("tokenDecimal")
     if isinstance(decimals, bool) or not isinstance(decimals, int) or decimals < 0:
@@ -104,7 +105,7 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
         return
 
     if source == "internal":
-        for key in ("hash", "internal_hash", "from", "to", "token_id"):
+        for key in ("hash", "internal_hash", "from", "to"):
             _require_string(record, key, source, index)
         if not _is_positive_timestamp(record.get("timestamp")):
             raise ValueError(f"{source}[{index}] has no valid timestamp")
@@ -115,11 +116,11 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
         call_value = token_list.get("call_value")
         if isinstance(call_value, bool) or not isinstance(call_value, (int, str)):
             raise ValueError(f"{source}[{index}] has no valid token_list.call_value")
-        token_id = (
-            token_list.get("token_id")
-            or record.get("token_id")
-            or token_list.get("tokenInfo", {}).get("tokenId")
+        token_info = token_list.get("tokenInfo")
+        token_info_id = (
+            token_info.get("tokenId") if isinstance(token_info, dict) else None
         )
+        token_id = token_list.get("token_id") or record.get("token_id") or token_info_id
         if not isinstance(token_id, str) or not token_id.strip():
             raise ValueError(f"{source}[{index}] has no valid token ID")
         values = record.get("valueInfoList")
