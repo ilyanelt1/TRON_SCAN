@@ -64,7 +64,9 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
         amount = record.get("amount")
         if isinstance(amount, bool) or not isinstance(amount, (int, str)):
             raise ValueError(f"{source}[{index}] has no valid amount")
-        _require_token_info(record, source, index)
+        # Native TRX uses tokenName "_" and may have an empty optional tokenInfo.
+        if record.get("tokenName") != "_":
+            _require_token_info(record, source, index)
         return
 
     if source == "trc20_trc721":
