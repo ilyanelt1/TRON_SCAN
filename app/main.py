@@ -521,8 +521,6 @@ def wallet_sync_status(
         "internal",
         "contract_events",
     ):
-        if source in sources:
-            continue
         if source == "contract_events" and (
             settings.trongrid_api_key is None
             or not settings.trongrid_api_key.get_secret_value()
