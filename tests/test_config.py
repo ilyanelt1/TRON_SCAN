@@ -1,3 +1,6 @@
+import pytest
+from pydantic import ValidationError
+
 from app.config import Settings
 
 
@@ -26,8 +29,5 @@ def test_settings_normalize_and_validate_trongrid_configuration() -> None:
 
 
 def test_settings_reject_invalid_trongrid_page_size() -> None:
-    import pytest
-    from pydantic import ValidationError
-
     with pytest.raises(ValidationError):
         Settings(trongrid_page_size=201)
