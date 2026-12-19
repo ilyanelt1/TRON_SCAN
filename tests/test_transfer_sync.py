@@ -392,9 +392,12 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     assert wallet.transfers_synced_at is not None
     assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
     assert wallet.source_sync_status["trx_trc10"]["state"] == "success"
-    assert wallet.source_sync_status["trc20_trc721"]["fetched"] == 2
-    assert wallet.source_sync_status["trc1155"]["fetched"] == 1
-    assert wallet.source_sync_status["internal"]["fetched"] == 2
+    assert wallet.source_sync_status["trc20_trc721"]["fetched"] == 4
+    assert wallet.source_sync_status["trc20_trc721"]["normalized"] == 2
+    assert wallet.source_sync_status["trc1155"]["fetched"] == 3
+    assert wallet.source_sync_status["trc1155"]["normalized"] == 1
+    assert wallet.source_sync_status["internal"]["fetched"] == 1
+    assert wallet.source_sync_status["internal"]["normalized"] == 2
 
 
 @pytest.mark.asyncio
