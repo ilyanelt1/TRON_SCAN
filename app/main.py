@@ -259,6 +259,10 @@ def wallet_transfers(
         str | None,
         Query(pattern=r"^(trx|trc10|trc20|trc721)$"),
     ] = None,
+    source: Annotated[
+        str | None,
+        Query(pattern=r"^(ordinary|internal|other|trx_trc10|trc20_trc721)$"),
+    ] = None,
     from_date: datetime | None = None,
     to_date: datetime | None = None,
     session: Session = Depends(get_db),
@@ -290,6 +294,7 @@ def wallet_transfers(
         from_date,
         to_date,
         asset_type,
+        source,
     )
     return TransferListResponse(
         address=address,
@@ -297,6 +302,7 @@ def wallet_transfers(
         limit=limit,
         offset=offset,
         asset_type=asset_type,
+        source=source,
         from_date=from_date,
         to_date=to_date,
         transfers=[TransferResponse.model_validate(record) for record in records],

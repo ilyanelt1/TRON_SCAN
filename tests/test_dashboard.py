@@ -22,3 +22,18 @@ def test_dashboard_validates_date_range_and_serializes_requests() -> None:
     assert "Выполняется запрос..." in response.text
     assert "buttons.forEach((button) => { button.disabled = true; });" in response.text
     assert r"\n        cell(row, asset.amounts_complete" not in response.text
+
+
+def test_dashboard_displays_source_filter_and_activity_categories() -> None:
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert 'id="source"' in response.text
+    assert 'value="ordinary"' in response.text
+    assert 'value="internal"' in response.text
+    assert "analytics.ordinary_events" in response.text
+    assert "analytics.internal_events" in response.text
+    assert "sourceLabel(transfer.source)" in response.text
+    assert "cell(row, sourceLabel(asset.source))" in response.text
+    assert "Сводка операций" in response.text
+    assert 'transferParams.set("source", source)' in response.text

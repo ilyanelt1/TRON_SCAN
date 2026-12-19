@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.models import Wallet, WalletTransaction, WalletTransfer
 
+ORDINARY_TRANSFER_SOURCES = ("trx_trc10", "trc20_trc721")
+KNOWN_TRANSFER_SOURCES = (*ORDINARY_TRANSFER_SOURCES, "internal")
+
 
 def track_wallet(session: Session, address: str) -> Wallet:
     wallet = session.get(Wallet, address)
@@ -196,6 +199,7 @@ def query_transfers(
     from_date: datetime | None,
     to_date: datetime | None,
     asset_type: str | None,
+    source: str | None = None,
 ) -> tuple[list[WalletTransfer], int]:
     filters = [WalletTransfer.wallet_address == address]
     if from_date is not None:
@@ -204,6 +208,12 @@ def query_transfers(
         filters.append(WalletTransfer.block_timestamp <= to_date)
     if asset_type is not None:
         filters.append(WalletTransfer.asset_type == asset_type)
+    if source == "ordinary":
+        filters.append(WalletTransfer.source.in_(ORDINARY_TRANSFER_SOURCES))
+    elif source == "other":
+        filters.append(WalletTransfer.source.not_in(KNOWN_TRANSFER_SOURCES))
+    elif source is not None:
+        filters.append(WalletTransfer.source == source)
 
     count_statement = select(func.count()).select_from(WalletTransfer).where(*filters)
     statement = (
@@ -237,10 +247,15 @@ def query_wallet_analytics(
     )
 
     assets: dict[
-        tuple[str, str | None, str | None, str | None, str | None, int | None],
+        tuple[str, str, str | None, str | None, str | None, str | None, int | None],
         dict[str, Any],
     ] = {}
     counterparties: dict[str, dict[str, int]] = {}
+    source_summaries: dict[str, dict[str, Any]] = {}
+    source_counterparties: dict[str, set[str]] = {}
+    ordinary_events = 0
+    internal_events = 0
+    other_events = 0
     total_events = 0
     incoming_events = 0
     outgoing_events = 0
@@ -248,11 +263,39 @@ def query_wallet_analytics(
 
     for transfer in session.scalars(statement).yield_per(1000):
         total_events += 1
+        source = transfer.source
+        category = (
+            "ordinary"
+            if source in ORDINARY_TRANSFER_SOURCES
+            else "internal"
+            if source == "internal"
+            else "other"
+        )
+        if category == "ordinary":
+            ordinary_events += 1
+        elif category == "internal":
+            internal_events += 1
+        else:
+            other_events += 1
+
+        source_summary = source_summaries.setdefault(
+            source,
+            {
+                "source": source,
+                "category": category,
+                "events": 0,
+                "incoming_events": 0,
+                "outgoing_events": 0,
+                "self_transfer_events": 0,
+            },
+        )
+        source_summary["events"] += 1
         is_incoming = transfer.to_address == address and transfer.from_address != address
         is_outgoing = transfer.from_address == address and transfer.to_address != address
         is_self_transfer = transfer.from_address == address and transfer.to_address == address
 
         key = (
+            source,
             transfer.asset_type,
             transfer.contract_address,
             transfer.token_id,
@@ -263,6 +306,8 @@ def query_wallet_analytics(
         asset = assets.setdefault(
             key,
             {
+                "source": source,
+                "source_category": category,
                 "asset_type": transfer.asset_type,
                 "contract_address": transfer.contract_address,
                 "token_id": transfer.token_id,
@@ -290,6 +335,7 @@ def query_wallet_analytics(
 
         if is_incoming:
             incoming_events += 1
+            source_summary["incoming_events"] += 1
             asset["incoming_events"] += 1
             if amount is not None:
                 asset["incoming_amount_raw"] += amount
@@ -301,8 +347,10 @@ def query_wallet_analytics(
                 )
                 counts["events"] += 1
                 counts["incoming_events"] += 1
+                source_counterparties.setdefault(source, set()).add(counterparty)
         elif is_outgoing:
             outgoing_events += 1
+            source_summary["outgoing_events"] += 1
             asset["outgoing_events"] += 1
             if amount is not None:
                 asset["outgoing_amount_raw"] += amount
@@ -314,13 +362,24 @@ def query_wallet_analytics(
                 )
                 counts["events"] += 1
                 counts["outgoing_events"] += 1
+                source_counterparties.setdefault(source, set()).add(counterparty)
         elif is_self_transfer:
             self_transfer_events += 1
+            source_summary["self_transfer_events"] += 1
             asset["self_transfer_events"] += 1
+
+    source_rows = [
+        {
+            **summary,
+            "unique_counterparties": len(source_counterparties.get(source, set())),
+        }
+        for source, summary in sorted(source_summaries.items())
+    ]
 
     asset_rows = sorted(
         assets.values(),
         key=lambda item: (
+            str(item["source"]),
             str(item["asset_type"]),
             str(item["token_symbol"] or ""),
             str(item["contract_address"] or ""),
@@ -340,10 +399,14 @@ def query_wallet_analytics(
         "from_date": from_date,
         "to_date": to_date,
         "total_events": total_events,
+        "ordinary_events": ordinary_events,
+        "internal_events": internal_events,
+        "other_events": other_events,
         "incoming_events": incoming_events,
         "outgoing_events": outgoing_events,
         "self_transfer_events": self_transfer_events,
         "unique_counterparties": len(counterparties),
+        "source_breakdown": source_rows,
         "assets": [
             {
                 **asset,

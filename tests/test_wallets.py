@@ -267,6 +267,38 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
                     "amount_raw": "5000000",
                     "raw_data": {"quant": "5000000"},
                 },
+                {
+                    "source": "internal",
+                    "asset_type": "trx",
+                    "event_key": "internal-event",
+                    "tx_hash": "c" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "to_address": VALID_ADDRESS,
+                    "contract_address": None,
+                    "token_id": "_",
+                    "token_symbol": "TRX",
+                    "token_name": "TRON",
+                    "decimals": 6,
+                    "amount_raw": "2500000",
+                    "raw_data": {"call_value": "2500000"},
+                },
+                {
+                    "source": "future_provider",
+                    "asset_type": "trc1155",
+                    "event_key": "other-provider-event",
+                    "tx_hash": "d" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": None,
+                    "to_address": None,
+                    "contract_address": "TUnknownContractAddress123456",
+                    "token_id": "TUnknownContractAddress123456",
+                    "token_symbol": "UNKNOWN",
+                    "token_name": "Unknown Token",
+                    "decimals": 6,
+                    "amount_raw": "1",
+                    "raw_data": {},
+                },
             ],
         )
 
@@ -275,6 +307,55 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
         params={"asset_type": "trc20"},
     )
 
+    ordinary = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "ordinary"},
+    )
+    internal = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "internal"},
+    )
+    exact_source = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "trc20_trc721"},
+    )
+    other = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "other"},
+    )
+    ordinary_page = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={
+            "source": "ordinary",
+            "from_date": "2026-10-09T12:00:00Z",
+            "to_date": "2026-10-09T12:00:00Z",
+            "limit": 1,
+            "offset": 1,
+        },
+    )
+    invalid_source = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "not-a-source"},
+    )
+
     assert response.status_code == 200
     assert response.json()["total"] == 1
     assert response.json()["transfers"][0]["token_symbol"] == USDT_SYMBOL
+    assert ordinary.status_code == 200
+    assert ordinary.json()["total"] == 2
+    assert ordinary.json()["source"] == "ordinary"
+    assert internal.status_code == 200
+    assert internal.json()["total"] == 1
+    assert internal.json()["transfers"][0]["source"] == "internal"
+    assert exact_source.json()["total"] == 1
+    assert other.status_code == 200
+    assert other.json()["total"] == 1
+    assert other.json()["transfers"][0]["source"] == "future_provider"
+    assert ordinary_page.status_code == 200
+    assert ordinary_page.json()["total"] == 2
+    assert len(ordinary_page.json()["transfers"]) == 1
+    assert ordinary_page.json()["transfers"][0]["source"] in {
+        "trx_trc10",
+        "trc20_trc721",
+    }
+    assert invalid_source.status_code == 422

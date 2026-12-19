@@ -14,7 +14,7 @@
     .panel { background: #192330; border: 1px solid #2a394b; border-radius: 14px; padding: 20px; margin: 20px 0; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
     label { display: block; color: #aab8c8; font-size: 13px; margin-bottom: 7px; }
-    input { width: 100%; background: #0e1722; color: #e8edf5; border: 1px solid #3b4d62; border-radius: 8px; padding: 11px; }
+    input, select { width: 100%; background: #0e1722; color: #e8edf5; border: 1px solid #3b4d62; border-radius: 8px; padding: 11px; }
     button { border: 0; border-radius: 8px; padding: 11px 16px; background: #79a7f5; color: #0c1726; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .6; cursor: wait; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 14px; }
@@ -23,7 +23,7 @@
     .muted { color: #91a1b4; font-size: 13px; }
     #status { min-height: 22px; white-space: pre-wrap; color: #b7c8dc; }
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    table { width: 100%; border-collapse: collapse; min-width: 900px; }
     th, td { padding: 11px 9px; border-bottom: 1px solid #2a394b; text-align: left; font-size: 13px; }
     th { color: #aab8c8; font-weight: 600; }
     td { overflow-wrap: anywhere; }
@@ -51,6 +51,17 @@
         <label for="to">Конец периода</label>
         <input id="to" type="datetime-local">
       </div>
+      <div>
+        <label for="source">Тип источника</label>
+        <select id="source">
+          <option value="">Все события</option>
+          <option value="ordinary">Обычные переводы</option>
+          <option value="internal">Внутренние операции</option>
+          <option value="trx_trc10">TRX / TRC10</option>
+          <option value="trc20_trc721">TRC20 / TRC721</option>
+          <option value="other">Прочие источники</option>
+        </select>
+      </div>
     </div>
     <div class="actions">
       <button id="track">Добавить кошелёк</button>
@@ -62,9 +73,12 @@
   </section>
 
   <section class="panel">
-    <h2>Сводка переводов</h2>
+    <h2>Сводка операций</h2>
     <div id="metrics" class="grid">
       <div class="metric"><span class="muted">Всего событий</span><strong>—</strong></div>
+      <div class="metric"><span class="muted">Обычные переводы</span><strong>—</strong></div>
+      <div class="metric"><span class="muted">Внутренние операции</span><strong>—</strong></div>
+      <div class="metric"><span class="muted">Прочие источники</span><strong>—</strong></div>
       <div class="metric"><span class="muted">Входящие</span><strong>—</strong></div>
       <div class="metric"><span class="muted">Исходящие</span><strong>—</strong></div>
       <div class="metric"><span class="muted">Контрагенты</span><strong>—</strong></div>
@@ -72,18 +86,18 @@
     <h3>Активы</h3>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Актив</th><th>Контракт / token ID</th><th>Входящие raw</th><th>Исходящие raw</th><th>Decimals</th><th>События</th><th>Полнота сумм</th></tr></thead>
-        <tbody id="assets"><tr><td colspan="7" class="muted">Нет данных</td></tr></tbody>
+        <thead><tr><th>Источник</th><th>Актив</th><th>Контракт / token ID</th><th>Входящие raw</th><th>Исходящие raw</th><th>Decimals</th><th>События</th><th>Полнота сумм</th></tr></thead>
+        <tbody id="assets"><tr><td colspan="8" class="muted">Нет данных</td></tr></tbody>
       </table>
     </div>
   </section>
 
   <section class="panel">
-    <h2>Последние переводы</h2>
+    <h2>Последние операции</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Время (UTC)</th><th>Актив</th><th>Направление</th><th>Контрагент</th><th>Raw amount</th><th>Tx hash</th></tr></thead>
-        <tbody id="transfers"><tr><td colspan="6" class="muted">Нет данных</td></tr></tbody>
+        <thead><tr><th>Время (UTC)</th><th>Источник</th><th>Актив</th><th>Направление</th><th>Контрагент</th><th>Raw amount</th><th>Tx hash</th></tr></thead>
+        <tbody id="transfers"><tr><td colspan="7" class="muted">Нет данных</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -125,6 +139,11 @@
     return params.toString();
   };
   const wallet = () => byId("address").value.trim();
+  const sourceLabel = (source) => ({
+    trx_trc10: "TRX / TRC10",
+    trc20_trc721: "TRC20 / TRC721",
+    internal: "Внутренняя операция"
+  }[source] || source + " (прочее)");
   const setStatus = (message) => { byId("status").textContent = message; };
 
   async function trackWallet() {
@@ -164,15 +183,21 @@
     if (!address) throw new Error("Укажи публичный адрес кошелька.");
     const suffix = queryPeriod();
     const separator = suffix ? "?" + suffix : "";
+    const transferParams = new URLSearchParams(suffix);
+    transferParams.set("limit", "50");
+    const source = byId("source").value;
+    if (source) transferParams.set("source", source);
     const [analytics, transfers] = await Promise.all([
       api("/api/v1/wallets/" + encodeURIComponent(address) + "/analytics" + separator),
-      api("/api/v1/wallets/" + encodeURIComponent(address) + "/transfers?limit=50" +
-        (suffix ? "&" + suffix : ""))
+      api("/api/v1/wallets/" + encodeURIComponent(address) + "/transfers?" + transferParams.toString())
     ]);
 
     byId("metrics").replaceChildren();
     [
       ["Всего событий", analytics.total_events],
+      ["Обычные переводы", analytics.ordinary_events],
+      ["Внутренние операции", analytics.internal_events],
+      ["Прочие источники", analytics.other_events],
       ["Входящие", analytics.incoming_events],
       ["Исходящие", analytics.outgoing_events],
       ["Контрагенты", analytics.unique_counterparties]
@@ -193,13 +218,14 @@
     if (!analytics.assets.length) {
       const row = assetBody.insertRow();
       const empty = document.createElement("td");
-      empty.colSpan = 7;
+      empty.colSpan = 8;
       empty.className = "muted";
       empty.textContent = "Нет данных";
       row.appendChild(empty);
     } else {
       analytics.assets.forEach((asset) => {
         const row = assetBody.insertRow();
+        cell(row, sourceLabel(asset.source));
         cell(row, (asset.token_symbol || asset.asset_type) + " / " + asset.asset_type);
         cell(row, (asset.contract_address || "—") + (asset.token_id ? " / " + asset.token_id : ""));
         cell(row, asset.incoming_amount_raw);
@@ -215,7 +241,7 @@
     if (!transfers.transfers.length) {
       const row = transferBody.insertRow();
       const empty = document.createElement("td");
-      empty.colSpan = 6;
+      empty.colSpan = 7;
       empty.className = "muted";
       empty.textContent = "Нет данных за выбранный период";
       row.appendChild(empty);
@@ -223,6 +249,7 @@
       transfers.transfers.forEach((transfer) => {
         const row = transferBody.insertRow();
         cell(row, new Date(transfer.block_timestamp).toISOString());
+        cell(row, sourceLabel(transfer.source));
         cell(row, transfer.token_symbol || transfer.asset_type);
         const direction = transfer.to_address === address && transfer.from_address === address
           ? "self"
@@ -254,6 +281,7 @@
   byId("track").addEventListener("click", () => run("track", trackWallet));
   byId("sync").addEventListener("click", () => run("sync", syncWallet));
   byId("refresh").addEventListener("click", () => run("refresh", refreshData));
+  byId("source").addEventListener("change", () => run("refresh", refreshData));
 
   const now = new Date();
   const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
