@@ -144,12 +144,12 @@ async def _fetch_transaction_range(
             raise RuntimeError(
                 "TronScan pagination stayed inconsistent after "
                 f"{MAX_TRANSACTION_RANGE_SPLITS} time-range splits"
-            )
+            ) from None
         if start_timestamp >= end_timestamp:
             raise RuntimeError(
                 "TronScan pagination remained inconsistent in a 1 ms interval; "
                 "the provider cannot expose this range completely with offset pagination"
-            )
+            ) from None
 
         midpoint = (start_timestamp + end_timestamp) // 2
         left = await _fetch_transaction_range(
