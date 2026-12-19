@@ -17,9 +17,16 @@ logger = logging.getLogger(__name__)
 def _optional_count(value: object, field_name: str) -> int | None:
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int):
+    if isinstance(value, bool):
         raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
-    if value < 0:
+    if isinstance(value, str):
+        try:
+            value = int(value.strip())
+        except ValueError as exc:
+            raise ValueError(
+                f"TronScan returned invalid {field_name} pagination metadata"
+            ) from exc
+    if not isinstance(value, int) or value < 0:
         raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
     return value
 
@@ -119,13 +126,9 @@ async def sync_wallet(
 
         if page_record_count < page_size:
             if reported_total is not None and next_offset != reported_total:
-                logger.warning(
-                    "provider_pagination_count_mismatch source=transactions "
-                    "address=%s reported_total=%s records_read=%s; "
-                    "stopping at short page",
-                    address,
-                    reported_total,
-                    next_offset,
+                raise RuntimeError(
+                    "transactions pagination ended early: provider reported "
+                    f"{reported_total} records but returned {next_offset}"
                 )
             break
 
