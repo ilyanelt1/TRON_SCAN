@@ -285,7 +285,7 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
                 },
                 {
                     "source": "future_provider",
-                    "asset_type": "trc20",
+                    "asset_type": "trc1155",
                     "event_key": "other-provider-event",
                     "tx_hash": "d" * 64,
                     "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
