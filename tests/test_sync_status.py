@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from app.database import SessionLocal
+from app.models import Wallet
 from app.repository import track_wallet
 from app.sync_status import record_source_sync_status
 
@@ -44,7 +45,7 @@ def test_failed_attempt_does_not_look_like_a_successful_empty_source() -> None:
             error=RuntimeError("provider unavailable"),
         )
 
-        wallet = session.get(__import__("app.models", fromlist=["Wallet"]).Wallet, ADDRESS)
+        wallet = session.get(Wallet, ADDRESS)
         assert wallet is not None
         status = wallet.source_sync_status["internal"]
 
