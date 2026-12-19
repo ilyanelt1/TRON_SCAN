@@ -17,6 +17,7 @@ ASSET_TRX = "trx"
 ASSET_TRC10 = "trc10"
 ASSET_TRC20 = "trc20"
 ASSET_TRC721 = "trc721"
+ASSET_TRC1155 = "trc1155"
 NATIVE_ASSET_ID = chr(95)
 NATIVE_ASSET_NAME = bytes.fromhex("54524f4e").decode()
 
@@ -191,6 +192,27 @@ def _normalize_transfer(
         token_name = _required_string(token_info, "tokenName", index)
         unique_id = _optional_string(record, "id")
         decimals = _required_decimals(token_info, "tokenDecimal", index)
+    elif source == "trc1155":
+        tx_hash = _required_string(record, "transaction_id", index)
+        timestamp = _timestamp(record, "block_ts", index)
+        from_address = _required_string(record, "from_address", index)
+        to_address = _required_string(record, "to_address", index)
+        contract_address = _required_string(record, "contract_address", index)
+        token_id = _required_string(record, "token_id", index)
+        token_info = _nested_dict(record, "tokenInfo")
+        if not token_info:
+            raise ValueError(f"TronScan TRC1155 transfer at index {index} has no tokenInfo")
+        token_contract_id = _required_string(token_info, "tokenId", index)
+        if token_contract_id != contract_address:
+            raise ValueError(
+                f"TronScan TRC1155 transfer at index {index} has inconsistent token contracts"
+            )
+        asset_type = ASSET_TRC1155
+        amount_raw = _required_amount(record, "quant", index)
+        token_symbol = _required_string(token_info, "tokenAbbr", index)
+        token_name = _required_string(token_info, "tokenName", index)
+        decimals = _required_decimals(token_info, "tokenDecimal", index)
+        unique_id = _optional_string(record, "id") or _optional_string(record, "event_index")
     else:
         tx_hash = _required_string(record, "hash", index)
         timestamp = _timestamp(record, "timestamp", index)
@@ -388,7 +410,7 @@ async def _sync_source(
                 raise ValueError(f"TronScan returned a malformed {source} record")
             if not is_confirmed_successful(item):
                 continue
-            if source == "trc20_trc721":
+            if source in {"trc20_trc721", "trc1155"}:
                 event_type = _required_string(item, "event_type", index)
                 if event_type != "Transfer":
                     continue
@@ -460,6 +482,7 @@ async def sync_wallet_transfers(
     sources: list[tuple[str, TransferFetcher, str]] = [
         ("trx_trc10", client.get_transfers, "data"),
         ("trc20_trc721", client.get_token_transfers, "token_transfers"),
+        ("trc1155", client.get_trc1155_transfers, "token_transfers"),
         ("internal", client.get_internal_transactions, "data"),
     ]
 
