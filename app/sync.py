@@ -130,9 +130,7 @@ async def _fetch_transaction_range(
                 raise _SplitTransactionRange
 
             if page_number + 1 == page_count_limit:
-                raise RuntimeError(
-                    "sync page limit reached; narrow the requested time range"
-                )
+                raise RuntimeError("sync page limit reached; narrow the requested time range")
 
             offset = next_offset
         else:
