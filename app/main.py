@@ -29,6 +29,7 @@ from app.schemas import (
     TransferListResponse,
     TransferResponse,
     WalletActivityEventListResponse,
+    WalletActivityEventResponse,
     WalletAnalyticsResponse,
     WalletTrackResponse,
 )
