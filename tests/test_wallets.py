@@ -303,6 +303,24 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
         f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
         params={"source": "trc20_trc721"},
     )
+    other = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "other"},
+    )
+    ordinary_page = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={
+            "source": "ordinary",
+            "from_date": "2026-10-09T12:00:00Z",
+            "to_date": "2026-10-09T12:00:00Z",
+            "limit": 1,
+            "offset": 1,
+        },
+    )
+    invalid_source = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "not-a-source"},
+    )
 
     assert response.status_code == 200
     assert response.json()["total"] == 1
@@ -314,3 +332,13 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
     assert internal.json()["total"] == 1
     assert internal.json()["transfers"][0]["source"] == "internal"
     assert exact_source.json()["total"] == 1
+    assert other.status_code == 200
+    assert other.json()["total"] == 0
+    assert ordinary_page.status_code == 200
+    assert ordinary_page.json()["total"] == 2
+    assert len(ordinary_page.json()["transfers"]) == 1
+    assert ordinary_page.json()["transfers"][0]["source"] in {
+        "trx_trc10",
+        "trc20_trc721",
+    }
+    assert invalid_source.status_code == 422
