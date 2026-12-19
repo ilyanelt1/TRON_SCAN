@@ -330,6 +330,10 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
             or _optional_string(record, "token_id")
             or _optional_string(token_info, "tokenId")
         )
+        if token_id is None:
+            return []
+        token_info = dict(token_info)
+        token_info.setdefault("tokenId", token_id)
         expanded_record = dict(record)
         expanded_record["internal_event_id"] = f"{base_hash}:token_list"
         expanded_record["token_id"] = token_id
@@ -357,6 +361,12 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
             or _optional_string(original_token_list, "token_id")
             or _optional_string(record, "token_id")
         )
+        if token_id is None:
+            raise ValueError(
+                f"TronScan internal transaction has no token ID at value index {index}"
+            )
+        token_info = dict(token_info)
+        token_info.setdefault("tokenId", token_id)
         call_value = value_info.get("callValue")
         if isinstance(call_value, bool) or not isinstance(call_value, (int, str)):
             raise ValueError(
