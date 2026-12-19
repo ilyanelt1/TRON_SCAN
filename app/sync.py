@@ -68,7 +68,7 @@ def _validate_records(records: list[Any]) -> list[dict[str, object]]:
     return normalized
 
 
-async def _sync_transaction_range(
+async def _fetch_transaction_range(
     session: Session,
     client: TronScanClient,
     settings: Settings,
@@ -76,7 +76,7 @@ async def _sync_transaction_range(
     start_timestamp: int,
     end_timestamp: int,
     page_size: int,
-) -> tuple[int, int, int]:
+) -> tuple[list[dict[str, object]], int]:
     """Fetch one verifiable time range, splitting it when TronScan pagination is unreliable."""
     page_count_limit = min(
         settings.max_sync_pages,
@@ -145,7 +145,7 @@ async def _sync_transaction_range(
             )
 
         midpoint = (start_timestamp + end_timestamp) // 2
-        left = await _sync_transaction_range(
+        left = await _fetch_transaction_range(
             session,
             client,
             settings,
@@ -154,7 +154,7 @@ async def _sync_transaction_range(
             midpoint,
             page_size,
         )
-        right = await _sync_transaction_range(
+        right = await _fetch_transaction_range(
             session,
             client,
             settings,
@@ -163,15 +163,9 @@ async def _sync_transaction_range(
             end_timestamp,
             page_size,
         )
-        return (
-            left[0] + right[0],
-            left[1] + right[1],
-            left[2] + right[2],
-        )
+        return left[0] + right[0], left[1] + right[1]
 
-    normalized = _validate_records(records)
-    inserted = save_transactions(session, address, normalized)
-    return len(normalized), provider_records, inserted
+    return _validate_records(records), provider_records
 
 
 async def sync_wallet(
@@ -205,7 +199,7 @@ async def sync_wallet(
         to_timestamp=end_timestamp,
     )
     try:
-        fetched, provider_records, inserted = await _sync_transaction_range(
+        normalized, provider_records = await _fetch_transaction_range(
             session,
             client,
             settings,
@@ -214,6 +208,8 @@ async def sync_wallet(
             end_timestamp,
             page_size,
         )
+        fetched = len(normalized)
+        inserted = save_transactions(session, address, normalized)
 
         mark_wallet_synced(session, address, to_date)
         record_source_sync_status(
