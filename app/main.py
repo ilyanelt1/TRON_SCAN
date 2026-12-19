@@ -449,7 +449,14 @@ def export_wallet_csv(
             settings.trongrid_api_key is None
             or not settings.trongrid_api_key.get_secret_value()
         ):
-            metadata["state"] = "disabled_missing_api_key"
+            metadata.update(
+                {
+                    "state": "disabled_missing_api_key",
+                    "fetched": None,
+                    "normalized": None,
+                    "inserted": None,
+                }
+            )
         write_record(
             "sync_status",
             source=source,
@@ -551,7 +558,13 @@ def wallet_sync_status(
         ):
             previous = sources.get(source)
             sources[source] = (
-                {**previous, "state": "disabled_missing_api_key"}
+                {
+                    **previous,
+                    "state": "disabled_missing_api_key",
+                    "fetched": None,
+                    "normalized": None,
+                    "inserted": None,
+                }
                 if isinstance(previous, dict)
                 else {"state": "disabled_missing_api_key"}
             )
