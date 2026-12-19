@@ -13,6 +13,7 @@ from app.database import get_db
 from app.repository import (
     get_transaction,
     list_wallets,
+    query_wallet_activity_events,
     query_transactions,
     query_transfers,
     query_wallet_analytics,
@@ -27,6 +28,7 @@ from app.schemas import (
     TransactionResponse,
     TransferListResponse,
     TransferResponse,
+    WalletActivityEventListResponse,
     WalletAnalyticsResponse,
     WalletTrackResponse,
 )
@@ -315,4 +317,68 @@ def wallet_transfers(
         from_date=from_date,
         to_date=to_date,
         transfers=[TransferResponse.model_validate(record) for record in records],
+    )
+
+
+
+@app.get(
+    "/api/v1/wallets/{address}/activity-events",
+    response_model=WalletActivityEventListResponse,
+    tags=["activity"],
+)
+def wallet_activity_events(
+    address: WalletAddress,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    category: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+    source: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+    status: Annotated[str | None, Query(min_length=1, max_length=24)] = None,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+    session: Session = Depends(get_db),
+) -> WalletActivityEventListResponse:
+    if from_date is not None and from_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="from_date must include a timezone")
+    if to_date is not None and to_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="to_date must include a timezone")
+    if from_date is not None:
+        from_date = from_date.astimezone(UTC)
+    if to_date is not None:
+        to_date = to_date.astimezone(UTC)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    validate_tron_address(address)
+    settings = get_settings()
+    if limit > settings.max_page_size:
+        raise HTTPException(
+            status_code=422,
+            detail="Requested page size exceeds configured maximum",
+        )
+
+    records, total = query_wallet_activity_events(
+        session,
+        address,
+        limit,
+        offset,
+        from_date,
+        to_date,
+        category,
+        source,
+        status,
+    )
+    return WalletActivityEventListResponse(
+        address=address,
+        total=total,
+        limit=limit,
+        offset=offset,
+        category=category,
+        source=source,
+        status=status,
+        from_date=from_date,
+        to_date=to_date,
+        events=[
+            WalletActivityEventResponse.model_validate(record)
+            for record in records
+        ],
     )
