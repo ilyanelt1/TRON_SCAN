@@ -37,3 +37,15 @@ def test_dashboard_displays_source_filter_and_activity_categories() -> None:
     assert "cell(row, sourceLabel(asset.source))" in response.text
     assert "Сводка операций" in response.text
     assert 'transferParams.set("source", source)' in response.text
+
+
+
+def test_dashboard_displays_top_level_transaction_activity_separately() -> None:
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert 'id="transactions"' in response.text
+    assert "contract_type_name" in response.text
+    assert "activity_category" in response.text
+    assert "/api/v1/wallets/" + encodeURIComponent(address) + "/transactions?" in response.text
+    assert "Последние операции" in response.text
