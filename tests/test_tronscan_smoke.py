@@ -225,7 +225,6 @@ def test_validate_internal_record_accepts_token_id_from_parent_token_list() -> N
     assert range_total == 1
 
 
-
 def test_validate_page_accepts_native_trx_with_empty_optional_token_info() -> None:
     record = {
         "transactionHash": "a" * 64,
