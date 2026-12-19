@@ -387,8 +387,9 @@ async def _sync_source(
     source: str,
     fetcher: TransferFetcher,
     records_key: str,
-) -> tuple[int, int]:
+) -> tuple[int, int, int]:
     fetched = 0
+    provider_records = 0
     inserted = 0
     offset = 0
     event_occurrences: dict[str, int] = {}
@@ -455,6 +456,7 @@ async def _sync_source(
                 normalized.append(normalized_record)
 
         page_record_count = len(records)
+        provider_records += page_record_count
         if isinstance(reported_total, int) and page_record_count > reported_total:
             raise ValueError(f"TronScan returned inconsistent {source} pagination metadata")
 
@@ -479,7 +481,7 @@ async def _sync_source(
     else:
         raise RuntimeError(f"{source} synchronization page limit reached")
 
-    return fetched, inserted
+    return provider_records, fetched, inserted
 
 
 async def sync_wallet_transfers(
@@ -522,7 +524,7 @@ async def sync_wallet_transfers(
             to_timestamp=end_timestamp,
         )
         try:
-            source_fetched, source_inserted = await _sync_source(
+            source_provider_records, source_fetched, source_inserted = await _sync_source(
                 session,
                 address,
                 start_timestamp,
@@ -552,7 +554,8 @@ async def sync_wallet_transfers(
             "success",
             from_timestamp=start_timestamp,
             to_timestamp=end_timestamp,
-            fetched=source_fetched,
+            fetched=source_provider_records,
+            normalized=source_fetched,
             inserted=source_inserted,
         )
         fetched += source_fetched
