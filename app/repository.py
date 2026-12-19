@@ -419,7 +419,6 @@ def query_wallet_analytics(
     }
 
 
-
 def save_wallet_activity_events(
     session: Session,
     address: str,
@@ -440,14 +439,40 @@ def save_wallet_activity_events(
         "block_timestamp",
         "raw_data",
     )
+    string_fields = ("source", "activity_category", "activity_type", "event_key", "tx_hash")
+    allowed_fields = {
+        *required_fields,
+        "event_index",
+        "provider_event_id",
+        "contract_address",
+        "actor_address",
+        "counterparty_address",
+        "status",
+        "is_confirmed",
+        "is_reverted",
+        "value_raw",
+        "value_unit",
+        "normalized_data",
+    }
     for index, event in enumerate(events):
         missing = [field for field in required_fields if field not in event]
         if missing:
             raise ValueError(
                 f"wallet activity event at index {index} is missing: {', '.join(missing)}"
             )
+        invalid = [field for field in string_fields if not isinstance(event[field], str) or not event[field]]
+        if invalid:
+            raise ValueError(
+                f"wallet activity event at index {index} has invalid string fields: {', '.join(invalid)}"
+            )
+        unsupported = set(event) - allowed_fields
+        if unsupported:
+            raise ValueError(
+                f"wallet activity event at index {index} has unsupported fields: "
+                f"{', '.join(sorted(unsupported))}"
+            )
         timestamp = event["block_timestamp"]
-        if not isinstance(timestamp, datetime) or timestamp.tzinfo is None:
+        if not isinstance(timestamp, datetime) or timestamp.tzinfo is None or timestamp.utcoffset() is None:
             raise ValueError(
                 f"wallet activity event at index {index} must have a timezone-aware block_timestamp"
             )
@@ -460,7 +485,11 @@ def save_wallet_activity_events(
                 f"wallet activity event at index {index} has invalid normalized_data"
             )
 
-        record = {"wallet_address": address, **event}
+        record = {
+            "wallet_address": address,
+            **event,
+            "block_timestamp": timestamp.astimezone(UTC),
+        }
         statement: Any
         if dialect == "postgresql":
             statement = (
