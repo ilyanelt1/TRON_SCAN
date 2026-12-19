@@ -83,6 +83,22 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
                     "amount_raw": "2500",
                     "raw_data": {},
                 },
+                {
+                    "source": "future_provider",
+                    "asset_type": "trc20",
+                    "event_key": "unknown-source",
+                    "tx_hash": "5" * 64,
+                    "block_timestamp": start + timedelta(hours=5),
+                    "from_address": None,
+                    "to_address": None,
+                    "contract_address": "TUnknownContractAddress123456",
+                    "token_id": "TUnknownContractAddress123456",
+                    "token_symbol": "UNKNOWN",
+                    "token_name": "Unknown Token",
+                    "decimals": 6,
+                    "amount_raw": "1",
+                    "raw_data": {},
+                },
             ],
         )
 
@@ -94,10 +110,10 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["total_events"] == 4
+    assert payload["total_events"] == 5
     assert payload["ordinary_events"] == 3
     assert payload["internal_events"] == 1
-    assert payload["other_events"] == 0
+    assert payload["other_events"] == 1
     assert payload["incoming_events"] == 2
     assert payload["outgoing_events"] == 1
     assert payload["self_transfer_events"] == 1
@@ -111,6 +127,15 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
             "outgoing_events": 0,
             "self_transfer_events": 0,
             "unique_counterparties": 1,
+        },
+        {
+            "source": "future_provider",
+            "category": "other",
+            "events": 1,
+            "incoming_events": 0,
+            "outgoing_events": 0,
+            "self_transfer_events": 0,
+            "unique_counterparties": 0,
         },
         {
             "source": "trc20_trc721",
@@ -132,7 +157,14 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
         },
     ]
 
-    usdt = next(asset for asset in payload["assets"] if asset["asset_type"] == "trc20")
+    usdt = next(
+        asset
+        for asset in payload["assets"]
+        if asset["asset_type"] == "trc20" and asset["source"] == "trc20_trc721"
+    )
+    internal_trx = next(asset for asset in payload["assets"] if asset["source"] == "internal")
+    assert internal_trx["source_category"] == "internal"
+    assert internal_trx["incoming_amount_raw"] == "2500"
     assert usdt["incoming_amount_raw"] == "2500000"
     assert usdt["outgoing_amount_raw"] == "500000"
     assert usdt["amounts_complete"] is True
