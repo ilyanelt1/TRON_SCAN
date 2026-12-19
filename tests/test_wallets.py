@@ -514,5 +514,6 @@ def test_contract_events_api_lists_and_filters_approval_records_separately() -> 
     assert approvals.json()["total"] == 1
     assert approvals.json()["events"][0]["event_type"] == "Approval"
     assert approvals.json()["events"][0]["value_raw"] == "1000000"
+    assert approvals.json()["events"][0]["raw_data"]["type"] == "Approval"
     assert analytics.status_code == 200
     assert analytics.json()["total_events"] == 0
