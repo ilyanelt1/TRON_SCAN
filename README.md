@@ -94,6 +94,14 @@ The transfer endpoint reads locally stored transfer events and supports the asse
 
 The dashboard labels each transfer and asset aggregate with its ingestion source and allows filtering the recent-event table by ordinary or internal source. TRC1155 records are imported separately as `source=trc1155`; only confirmed successful `event_type=Transfer` events are counted. TRC1155's `tokenInfo.tokenType` is the token contract's registered type and can differ from the endpoint standard (for example, a TRC1155 transfer record may report `trc721` there); the importer uses the dedicated endpoint's `contract_type` and does not infer the standard from `tokenInfo.tokenType`. The feed also contains `Approval` events, which are deliberately excluded from transfer totals. Other contract logs such as Approval, and account actions such as staking or resource delegation, are not treated as transfers by this version.
 
+### Query non-transfer account activity
+
+```http
+GET /api/v1/wallets/{address}/activity-events?category=approval&source=tronscan_approval&status=success&from_date=2026-12-01T00:00:00Z&to_date=2026-12-19T23:59:59Z&limit=50&offset=0
+```
+
+This separate endpoint reads typed account-activity records such as token approvals, staking, voting, resource delegation and selected contract logs. These are stored in `wallet_activity_events`, not `wallet_transfers`. Each event has a stable source/event identity, parent transaction hash, block time, status flags, optional contract/actor/counterparty fields, normalized metadata and its original provider payload. The API returns normalized fields and omits the raw provider payload by default. Activity-event records never contribute to transfer counts or raw token amount totals. Initial delivery adds the storage/API foundation; individual activity feeds are enabled only by their follow-up ingestion tasks.
+
 ### Transaction details
 
 ```http
