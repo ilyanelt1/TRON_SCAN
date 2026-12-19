@@ -149,6 +149,7 @@ class WalletAnalyticsResponse(BaseModel):
     assets: list[AssetAnalyticsResponse]
     counterparties: list[CounterpartyAnalyticsResponse]
 
+
 class WalletActivityEventResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
