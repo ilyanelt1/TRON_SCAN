@@ -59,6 +59,7 @@
           <option value="internal">Внутренние операции</option>
           <option value="trx_trc10">TRX / TRC10</option>
           <option value="trc20_trc721">TRC20 / TRC721</option>
+          <option value="trc1155">TRC1155</option>
           <option value="other">Прочие источники</option>
         </select>
       </div>
@@ -142,6 +143,7 @@
   const sourceLabel = (source) => ({
     trx_trc10: "TRX / TRC10",
     trc20_trc721: "TRC20 / TRC721",
+    trc1155: "TRC1155",
     internal: "Внутренняя операция"
   }[source] || source + " (прочее)");
   const setStatus = (message) => { byId("status").textContent = message; };
