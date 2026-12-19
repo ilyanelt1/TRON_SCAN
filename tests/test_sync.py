@@ -178,76 +178,80 @@ async def test_sync_wallet_rejects_page_size_above_configuration() -> None:
         )
 
 
-@pytest.mark.asyncio
-@respx.mock
-async def test_range_total_above_provider_window_does_not_advance_checkpoint() -> None:
-    respx.get(f"{BASE_URL}/api/transaction").mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "rangeTotal": 10_001,
-                "total": 10_000,
-                "data": [
-                    {"hash": "one", "timestamp": 1791547200000},
-                    {"hash": "two", "timestamp": 1791547201000},
-                ],
-            },
-        )
-    )
-    settings = Settings(max_sync_pages=1)
-    start = datetime(2026, 10, 9, tzinfo=UTC)
-    end = start + timedelta(hours=1)
-    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
-        with SessionLocal() as session:
-            with pytest.raises(RuntimeError, match="exceeds its 10,000-record"):
-                await sync_wallet(
-                    session,
-                    TronScanClient(settings, http_client),
-                    settings,
-                    ADDRESS,
-                    start,
-                    end,
-                    2,
-                )
-            wallet = session.get(Wallet, ADDRESS)
-            assert wallet is not None
-            assert wallet.last_synced_at is None
-
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_capped_total_without_range_total_is_not_treated_as_complete() -> None:
-    respx.get(f"{BASE_URL}/api/transaction").mock(
-        return_value=httpx.Response(
+async def test_range_total_above_provider_window_is_split_into_smaller_ranges() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction")
+    route.side_effect = [
+        httpx.Response(200, json={"rangeTotal": 10_001, "total": 10_000, "data": []}),
+        httpx.Response(
             200,
-            json={
-                "total": 10_000,
-                "data": [
-                    {"hash": "one", "timestamp": 1791547200000},
-                    {"hash": "two", "timestamp": 1791547201000},
-                ],
-            },
-        )
-    )
+            json={"rangeTotal": 1, "data": [{"hash": "left", "timestamp": 1791547200000}]},
+        ),
+        httpx.Response(
+            200,
+            json={"rangeTotal": 1, "data": [{"hash": "right", "timestamp": 1791547201000}]},
+        ),
+    ]
     settings = Settings(max_sync_pages=1)
     start = datetime(2026, 10, 9, tzinfo=UTC)
     end = start + timedelta(hours=1)
+
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with SessionLocal() as session:
-            with pytest.raises(RuntimeError, match="10,000-record cap"):
-                await sync_wallet(
-                    session,
-                    TronScanClient(settings, http_client),
-                    settings,
-                    ADDRESS,
-                    start,
-                    end,
-                    2,
-                )
+            fetched, inserted = await sync_wallet(
+                session,
+                TronScanClient(settings, http_client),
+                settings,
+                ADDRESS,
+                start,
+                end,
+                2,
+            )
             wallet = session.get(Wallet, ADDRESS)
             assert wallet is not None
-            assert wallet.last_synced_at is None
+            assert wallet.last_synced_at is not None
 
+    assert fetched == 2
+    assert inserted == 2
+    assert route.call_count == 3
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_capped_total_without_range_total_is_split_into_smaller_ranges() -> None:
+    route = respx.get(f"{BASE_URL}/api/transaction")
+    route.side_effect = [
+        httpx.Response(200, json={"total": 10_000, "data": []}),
+        httpx.Response(
+            200,
+            json={"total": 1, "data": [{"hash": "left", "timestamp": 1791547200000}]},
+        ),
+        httpx.Response(
+            200,
+            json={"total": 1, "data": [{"hash": "right", "timestamp": 1791547201000}]},
+        ),
+    ]
+    settings = Settings(max_sync_pages=1)
+    start = datetime(2026, 10, 9, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            fetched, inserted = await sync_wallet(
+                session,
+                TronScanClient(settings, http_client),
+                settings,
+                ADDRESS,
+                start,
+                end,
+                2,
+            )
+
+    assert fetched == 2
+    assert inserted == 2
+    assert route.call_count == 3
 
 @pytest.mark.asyncio
 @respx.mock
@@ -399,9 +403,10 @@ async def test_sync_wallet_rejects_future_range() -> None:
         )
 
 
+
 @pytest.mark.asyncio
 @respx.mock
-async def test_sync_rejects_short_page_when_provider_count_disagrees() -> None:
+async def test_sync_splits_range_when_provider_count_disagrees_with_pages() -> None:
     route = respx.get(f"{BASE_URL}/api/transaction")
     route.side_effect = [
         httpx.Response(
@@ -410,30 +415,36 @@ async def test_sync_rejects_short_page_when_provider_count_disagrees() -> None:
                 "total": 7,
                 "rangeTotal": 7,
                 "data": [
-                    {"hash": "first", "timestamp": 1791547200000},
-                    {"hash": "second", "timestamp": 1791547201000},
+                    {"hash": "first-page-one", "timestamp": 1791547200000},
+                    {"hash": "first-page-two", "timestamp": 1791547201000},
                 ],
             },
         ),
         httpx.Response(200, json={"total": 7, "rangeTotal": 7, "data": []}),
+        httpx.Response(
+            200,
+            json={"rangeTotal": 1, "data": [{"hash": "left", "timestamp": 1791547202000}]},
+        ),
+        httpx.Response(
+            200,
+            json={"rangeTotal": 1, "data": [{"hash": "right", "timestamp": 1791547203000}]},
+        ),
     ]
     start = datetime(2026, 10, 9, tzinfo=UTC)
     end = start + timedelta(hours=1)
 
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with SessionLocal() as session:
-            with pytest.raises(RuntimeError, match="pagination ended early"):
-                await sync_wallet(
-                    session,
-                    TronScanClient(Settings(), http_client),
-                    Settings(),
-                    ADDRESS,
-                    start,
-                    end,
-                    2,
-                )
-            wallet = session.get(Wallet, ADDRESS)
-            assert wallet is not None
-            assert wallet.last_synced_at is None
+            fetched, inserted = await sync_wallet(
+                session,
+                TronScanClient(Settings(), http_client),
+                Settings(),
+                ADDRESS,
+                start,
+                end,
+                2,
+            )
 
-    assert route.call_count == 2
+    assert fetched == 2
+    assert inserted == 2
+    assert route.call_count == 4
