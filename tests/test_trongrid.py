@@ -88,7 +88,6 @@ async def test_trongrid_client_rejects_provider_unsuccessful_response() -> None:
             )
 
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_trongrid_client_retries_rate_limit_using_retry_after() -> None:
