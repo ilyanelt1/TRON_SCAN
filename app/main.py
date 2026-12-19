@@ -442,7 +442,7 @@ def export_wallet_csv(
     ):
         metadata = source_statuses.get(source)
         if not isinstance(metadata, dict):
-            metadata = {"state": "not_synced"}
+            metadata = {"state": "not_recorded"}
         else:
             metadata = dict(metadata)
         if source == "contract_events" and (
@@ -556,7 +556,7 @@ def wallet_sync_status(
                 else {"state": "disabled_missing_api_key"}
             )
         elif source not in sources:
-            sources[source] = {"state": "not_synced"}
+            sources[source] = {"state": "not_recorded"}
 
     return {
         "address": address,
