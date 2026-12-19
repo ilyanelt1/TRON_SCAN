@@ -9,6 +9,7 @@ BASE_URL = "https://apilist.tronscanapi.com"
 ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 TX_HASH = "a" * 64
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_empty_api_key_is_not_sent_as_header() -> None:
@@ -21,6 +22,7 @@ async def test_empty_api_key_is_not_sent_as_header() -> None:
 
     assert "TRON-PRO-API-KEY" not in route.calls[0].request.headers
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_transactions_requests_confirmed_records() -> None:
@@ -30,6 +32,7 @@ async def test_get_transactions_requests_confirmed_records() -> None:
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         await TronScanClient(Settings(), http_client).get_transactions(ADDRESS, 20, 0)
     assert route.calls[0].request.url.params["confirm"] == "0"
+
 
 @pytest.mark.asyncio
 @respx.mock
@@ -54,6 +57,7 @@ async def test_get_transfers_uses_trx_trc10_endpoint_and_api_key() -> None:
     assert request.url.params["sort"] == "-timestamp"
     assert request.url.params["confirm"] == "0"
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_token_transfers_uses_related_address_filter() -> None:
@@ -69,6 +73,7 @@ async def test_get_token_transfers_uses_related_address_filter() -> None:
     assert route.calls[0].request.url.params["relatedAddress"] == ADDRESS
     assert route.calls[0].request.url.params["start"] == "50"
     assert route.calls[0].request.url.params["confirm"] == "0"
+
 
 @pytest.mark.asyncio
 @respx.mock
@@ -86,6 +91,7 @@ async def test_get_internal_transactions_accepts_data_response() -> None:
     assert params["confirm"] == "0"
     assert params["ret"] == "SUCCESS"
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_transaction_info_checks_returned_hash() -> None:
@@ -97,6 +103,7 @@ async def test_get_transaction_info_checks_returned_hash() -> None:
 
     assert payload["confirmed"] is True
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_transaction_info_rejects_mismatched_hash() -> None:
@@ -106,6 +113,7 @@ async def test_get_transaction_info_rejects_mismatched_hash() -> None:
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with pytest.raises(TronScanError, match="different transaction"):
             await TronScanClient(Settings(), http_client).get_transaction_info(TX_HASH)
+
 
 @pytest.mark.asyncio
 @respx.mock
@@ -119,6 +127,7 @@ async def test_transfer_endpoint_rejects_non_list_payload() -> None:
                 ADDRESS, 10, 0, 1_800_000_000_000, 1_800_086_400_000
             )
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_non_object_api_response_is_rejected() -> None:
@@ -128,6 +137,7 @@ async def test_non_object_api_response_is_rejected() -> None:
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with pytest.raises(TronScanError, match="unexpected response format"):
             await TronScanClient(Settings(), http_client).get_transaction_info(TX_HASH)
+
 
 @pytest.mark.asyncio
 @respx.mock
@@ -144,6 +154,7 @@ async def test_get_json_retries_rate_limit_and_honors_retry_after() -> None:
     assert payload["data"] == []
     assert route.call_count == 2
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_json_retries_temporary_server_error() -> None:
@@ -159,6 +170,7 @@ async def test_get_json_retries_temporary_server_error() -> None:
     assert payload["data"] == []
     assert route.call_count == 2
 
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_json_does_not_retry_permanent_client_error() -> None:
@@ -169,6 +181,7 @@ async def test_get_json_does_not_retry_permanent_client_error() -> None:
             await TronScanClient(settings, http_client).get_transactions(ADDRESS, 10, 0)
 
     assert route.call_count == 1
+
 
 @pytest.mark.asyncio
 @respx.mock
@@ -184,6 +197,7 @@ async def test_get_json_retries_transport_error() -> None:
 
     assert payload["data"] == []
     assert route.call_count == 2
+
 
 
 @pytest.mark.asyncio
@@ -209,6 +223,7 @@ async def test_get_trc1155_transfers_uses_related_address_and_confirmed_filter()
     assert params["end_timestamp"] == "1800086400000"
     assert params["direction"] == "all"
     assert params["confirm"] == "0"
+
 
 @pytest.mark.asyncio
 @respx.mock
