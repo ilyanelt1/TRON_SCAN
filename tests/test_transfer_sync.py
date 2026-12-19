@@ -857,7 +857,6 @@ def test_internal_transaction_uses_token_list_when_value_info_list_is_empty() ->
             "token_id": "_",
             "call_value": 750_000,
             "tokenInfo": {
-                "tokenId": "_",
                 "tokenAbbr": "TRX",
                 "tokenName": "TRON",
                 "tokenDecimal": 6,
