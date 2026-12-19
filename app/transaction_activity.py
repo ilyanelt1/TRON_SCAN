@@ -361,6 +361,7 @@ def describe_transaction(
     """
     contract_type = _contract_type(raw_data.get("contractType"))
     definition = CONTRACT_TYPES.get(contract_type) if contract_type is not None else None
+    contract_type_name: str | None
     contract_rows = _contract_rows(raw_data)
     if not contract_rows and details_data is not None:
         contract_rows = _contract_rows(details_data)
@@ -407,6 +408,8 @@ def describe_transaction(
 
     parameters, parameter_source = _transaction_parameters(raw_data, details_data)
     operation_details = _operation_details(contract_type_name, parameters)
+    if operation_details is None:
+        parameter_source = None
     operation_summary = _operation_summary(contract_type_name, operation_details)
 
     return {
