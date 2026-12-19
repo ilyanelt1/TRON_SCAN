@@ -218,15 +218,16 @@ async def synchronize_wallet(
                     base_url=settings.trongrid_api_base_url,
                     timeout=settings.request_timeout_seconds,
                 ) as trongrid_http_client:
-                    contract_events_fetched, contract_events_inserted = (
-                        await sync_wallet_contract_events(
-                            session,
-                            TronGridClient(settings, trongrid_http_client),
-                            settings,
-                            address,
-                            start,
-                            end,
-                        )
+                    (
+                        contract_events_fetched,
+                        contract_events_inserted,
+                    ) = await sync_wallet_contract_events(
+                        session,
+                        TronGridClient(settings, trongrid_http_client),
+                        settings,
+                        address,
+                        start,
+                        end,
                     )
     except SyncAlreadyRunning as exc:
         raise HTTPException(
@@ -292,9 +293,8 @@ def wallet_contract_events(
         to_date,
         event_type,
     )
-    enabled = (
-        settings.trongrid_api_key is not None
-        and bool(settings.trongrid_api_key.get_secret_value())
+    enabled = settings.trongrid_api_key is not None and bool(
+        settings.trongrid_api_key.get_secret_value()
     )
     return ContractEventListResponse(
         address=address,
