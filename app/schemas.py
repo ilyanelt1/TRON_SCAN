@@ -66,6 +66,9 @@ class SyncResponse(BaseModel):
     transfer_inserted: int
     from_date: datetime
     to_date: datetime
+    contract_events_enabled: bool = False
+    contract_events_fetched: int = 0
+    contract_events_inserted: int = 0
 
 
 class TransactionDetailResponse(BaseModel):
@@ -100,6 +103,35 @@ class TransferListResponse(BaseModel):
     from_date: datetime | None
     to_date: datetime | None
     transfers: list[TransferResponse]
+
+
+class ContractEventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    source: str
+    event_type: str
+    tx_hash: str
+    block_timestamp: datetime
+    from_address: str | None
+    to_address: str | None
+    contract_address: str
+    token_symbol: str | None
+    token_name: str | None
+    decimals: int | None
+    value_raw: str | None
+    raw_data: dict[str, object]
+
+
+class ContractEventListResponse(BaseModel):
+    address: str
+    enabled: bool
+    total: int
+    limit: int
+    offset: int
+    event_type: str | None
+    from_date: datetime | None
+    to_date: datetime | None
+    events: list[ContractEventResponse]
 
 
 class AssetAnalyticsResponse(BaseModel):

@@ -7,7 +7,7 @@ from app.config import Settings
 from app.database import SessionLocal
 from app.main import app
 from app.models import Wallet
-from app.repository import save_transactions, save_transfers
+from app.repository import save_contract_events, save_transactions, save_transfers
 from app.sync import default_sync_window
 from app.tronscan import TronScanClient, TronScanError
 from fastapi.testclient import TestClient
@@ -472,5 +472,69 @@ def test_transactions_api_exposes_contract_activity_without_changing_transfer_an
         "Делегирование 2500000 SUN (ENERGY) → TReceiverAddress, срок 86400 блоков"
     )
 
+    assert analytics.status_code == 200
+    assert analytics.json()["total_events"] == 0
+
+
+def test_contract_events_api_lists_and_filters_approval_records_separately() -> None:
+    with SessionLocal() as session:
+        session.add(Wallet(address=VALID_ADDRESS))
+        session.commit()
+        save_contract_events(
+            session,
+            VALID_ADDRESS,
+            [
+                {
+                    "source": "trongrid_trc20",
+                    "event_key": "approval-one",
+                    "event_type": "Approval",
+                    "tx_hash": "a" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": VALID_ADDRESS,
+                    "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "contract_address": USDT_CONTRACT,
+                    "token_symbol": "USDT",
+                    "token_name": "Tether USD",
+                    "decimals": 6,
+                    "value_raw": "1000000",
+                    "raw_data": {"type": "Approval", "value": "1000000"},
+                },
+                {
+                    "source": "trongrid_trc20",
+                    "event_key": "permit-two",
+                    "event_type": "Permit",
+                    "tx_hash": "b" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 13, tzinfo=UTC),
+                    "from_address": VALID_ADDRESS,
+                    "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "contract_address": USDT_CONTRACT,
+                    "token_symbol": "USDT",
+                    "token_name": "Tether USD",
+                    "decimals": 6,
+                    "value_raw": "7",
+                    "raw_data": {"type": "Permit", "value": "7"},
+                },
+            ],
+        )
+
+    all_events = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/contract-events")
+    approvals = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/contract-events",
+        params={
+            "event_type": "Approval",
+            "from_date": "2026-10-09T12:00:00Z",
+            "to_date": "2026-10-09T12:00:00Z",
+        },
+    )
+    analytics = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/analytics")
+
+    assert all_events.status_code == 200
+    assert all_events.json()["enabled"] is False
+    assert all_events.json()["total"] == 2
+    assert approvals.status_code == 200
+    assert approvals.json()["total"] == 1
+    assert approvals.json()["events"][0]["event_type"] == "Approval"
+    assert approvals.json()["events"][0]["value_raw"] == "1000000"
+    assert approvals.json()["events"][0]["raw_data"]["type"] == "Approval"
     assert analytics.status_code == 200
     assert analytics.json()["total_events"] == 0

@@ -60,3 +60,14 @@ def test_dashboard_displays_decoded_operation_parameters_separately() -> None:
     assert "transaction.operation_details" in response.text
     assert "Параметры недоступны" in response.text
     assert "empty.colSpan = 7" in response.text
+
+
+def test_dashboard_displays_contract_events_separately() -> None:
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert 'id="contract-events"' in response.text
+    assert 'id="contract-event-type"' in response.text
+    assert "/contract-events?" in response.text
+    assert "разрешение тратить токены" in response.text
+    assert "TRONSCAN_TRONGRID_API_KEY" in response.text
