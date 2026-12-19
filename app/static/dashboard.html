@@ -98,8 +98,8 @@
     <p class="muted">Верхнеуровневые операции блокчейна. События переводов и internal-операции показаны отдельно ниже и не суммируются повторно.</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Время (UTC)</th><th>Тип транзакции</th><th>Категория</th><th>Контракт / метод</th><th>Результат</th><th>Tx hash</th></tr></thead>
-        <tbody id="transactions"><tr><td colspan="6" class="muted">Нет данных</td></tr></tbody>
+        <thead><tr><th>Время (UTC)</th><th>Тип транзакции</th><th>Категория</th><th>Контракт / метод</th><th>Параметры операции</th><th>Результат</th><th>Tx hash</th></tr></thead>
+        <tbody id="transactions"><tr><td colspan="7" class="muted">Нет данных</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -257,7 +257,7 @@
     if (!transactions.transactions.length) {
       const row = transactionBody.insertRow();
       const empty = document.createElement("td");
-      empty.colSpan = 6;
+      empty.colSpan = 7;
       empty.className = "muted";
       empty.textContent = "Нет транзакций за выбранный период";
       row.appendChild(empty);
@@ -286,6 +286,13 @@
         const target = [transaction.contract_address, transaction.method_name]
           .filter(Boolean).join(" / ");
         cell(row, target || "—");
+        cell(
+          row,
+          transaction.operation_summary
+            || (transaction.operation_details
+              ? JSON.stringify(transaction.operation_details)
+              : "Параметры недоступны")
+        );
         const status = transaction.is_reverted === true
           ? "REVERT"
           : transaction.is_confirmed === false
