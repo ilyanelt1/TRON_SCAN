@@ -117,9 +117,7 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
         if isinstance(call_value, bool) or not isinstance(call_value, (int, str)):
             raise ValueError(f"{source}[{index}] has no valid token_list.call_value")
         token_info = token_list.get("tokenInfo")
-        token_info_id = (
-            token_info.get("tokenId") if isinstance(token_info, dict) else None
-        )
+        token_info_id = token_info.get("tokenId") if isinstance(token_info, dict) else None
         token_id = token_list.get("token_id") or record.get("token_id") or token_info_id
         if not isinstance(token_id, str) or not token_id.strip():
             raise ValueError(f"{source}[{index}] has no valid token ID")
@@ -136,14 +134,9 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
                 parent_key="tokenInfo",
                 require_token_id=False,
             )
-            value_info_token_id = (
-                value_info["tokenInfo"].get("tokenId")
-                or token_id
-            )
+            value_info_token_id = value_info["tokenInfo"].get("tokenId") or token_id
             if not isinstance(value_info_token_id, str) or not value_info_token_id.strip():
-                raise ValueError(
-                    f"{source}[{index}].valueInfoList[{value_index}] has no token ID"
-                )
+                raise ValueError(f"{source}[{index}].valueInfoList[{value_index}] has no token ID")
             call_amount = value_info.get("callValue")
             if isinstance(call_amount, bool) or not isinstance(call_amount, (int, str)):
                 raise ValueError(
