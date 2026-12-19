@@ -212,9 +212,7 @@ def test_decodes_permission_update_without_exposing_raw_keys() -> None:
             "type": "Owner",
             "name": "owner",
         },
-        "active_permissions": [
-            {"key_count": 1, "id": 2, "threshold": 1, "type": "Active"}
-        ],
+        "active_permissions": [{"key_count": 1, "id": 2, "threshold": 1, "type": "Active"}],
     }
     assert result["operation_summary"] == "Изменение разрешений аккаунта"
     assert "Tkey1" not in str(result["operation_details"])
