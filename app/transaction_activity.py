@@ -232,9 +232,7 @@ def _operation_details(
         if amount is not None:
             details["amount_raw"] = str(amount)
             details["amount_unit"] = (
-                "raw_token_units"
-                if contract_type_name == "TransferAssetContract"
-                else "SUN"
+                "raw_token_units" if contract_type_name == "TransferAssetContract" else "SUN"
             )
             details["amount_field"] = amount_field
 
