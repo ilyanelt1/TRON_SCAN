@@ -163,7 +163,11 @@ async def _sync_transaction_range(
             end_timestamp,
             page_size,
         )
-        return tuple(left[index] + right[index] for index in range(3))  # type: ignore[return-value]
+        return (
+            left[0] + right[0],
+            left[1] + right[1],
+            left[2] + right[2],
+        )
 
     normalized = _validate_records(records)
     inserted = save_transactions(session, address, normalized)
