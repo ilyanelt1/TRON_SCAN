@@ -85,7 +85,7 @@ def _normalize_event(
         raise ValueError(f"TronGrid event at index {index} has invalid token name")
     value_raw = _optional_raw_value(record, event_type, index)
 
-    provider_event_id = None
+    provider_event_id: str | None = None
     for key in ("event_index", "eventIndex", "log_index", "logIndex", "event_id", "id"):
         candidate = record.get(key)
         if isinstance(candidate, (str, int)) and not isinstance(candidate, bool):
