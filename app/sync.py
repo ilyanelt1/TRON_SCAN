@@ -21,9 +21,7 @@ def _optional_count(value: object, field_name: str) -> int | None:
         try:
             value = int(value.strip())
         except ValueError as exc:
-            raise ValueError(
-                f"TronScan returned invalid {field_name} pagination metadata"
-            ) from exc
+            raise ValueError(f"TronScan returned invalid {field_name} pagination metadata") from exc
     if not isinstance(value, int) or value < 0:
         raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
     return value
