@@ -337,7 +337,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
         transfer for transfer in transfers if transfer.source == "trc1155"
     )
     assert trc1155_transfer.asset_type == "trc1155"
-    assert trc1155_transfer.token_id == "42"
+    assert trc1155_transfer.token_id == str(42)
     assert trc1155_transfer.amount_raw == "3"
     assert trc1155_transfer.decimals == 0
     assert trc1155_transfer.raw_data["event_type"] == "Transfer"
