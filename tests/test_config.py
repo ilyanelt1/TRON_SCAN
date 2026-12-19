@@ -1,7 +1,6 @@
 import pytest
-from pydantic import ValidationError
-
 from app.config import Settings
+from pydantic import ValidationError
 
 
 def test_settings_normalize_api_base_url() -> None:
