@@ -67,6 +67,22 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
                     "amount_raw": "1000",
                     "raw_data": {},
                 },
+                {
+                    "source": "internal",
+                    "asset_type": "trx",
+                    "event_key": "internal-trx",
+                    "tx_hash": "4" * 64,
+                    "block_timestamp": start + timedelta(hours=4),
+                    "from_address": INCOMING_ADDRESS,
+                    "to_address": ADDRESS,
+                    "contract_address": None,
+                    "token_id": "_",
+                    "token_symbol": "TRX",
+                    "token_name": "TRON",
+                    "decimals": 6,
+                    "amount_raw": "2500",
+                    "raw_data": {},
+                },
             ],
         )
 
@@ -78,11 +94,43 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["total_events"] == 3
-    assert payload["incoming_events"] == 1
+    assert payload["total_events"] == 4
+    assert payload["ordinary_events"] == 3
+    assert payload["internal_events"] == 1
+    assert payload["other_events"] == 0
+    assert payload["incoming_events"] == 2
     assert payload["outgoing_events"] == 1
     assert payload["self_transfer_events"] == 1
     assert payload["unique_counterparties"] == 2
+    assert payload["source_breakdown"] == [
+        {
+            "source": "internal",
+            "category": "internal",
+            "events": 1,
+            "incoming_events": 1,
+            "outgoing_events": 0,
+            "self_transfer_events": 0,
+            "unique_counterparties": 1,
+        },
+        {
+            "source": "trc20_trc721",
+            "category": "ordinary",
+            "events": 2,
+            "incoming_events": 1,
+            "outgoing_events": 1,
+            "self_transfer_events": 0,
+            "unique_counterparties": 2,
+        },
+        {
+            "source": "trx_trc10",
+            "category": "ordinary",
+            "events": 1,
+            "incoming_events": 0,
+            "outgoing_events": 0,
+            "self_transfer_events": 1,
+            "unique_counterparties": 0,
+        },
+    ]
 
     usdt = next(asset for asset in payload["assets"] if asset["asset_type"] == "trc20")
     assert usdt["incoming_amount_raw"] == "2500000"
