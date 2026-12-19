@@ -80,6 +80,27 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
         _require_token_info(record, source, index)
         return
 
+    if source == "trc1155":
+        for key in (
+            "transaction_id",
+            "from_address",
+            "to_address",
+            "contract_address",
+            "contract_type",
+            "event_type",
+            "quant",
+            "token_id",
+        ):
+            _require_string(record, key, source, index)
+        if record["contract_type"] != "trc1155":
+            raise ValueError(f"{source}[{index}] has an unexpected contract_type")
+        if record["event_type"] not in {"Transfer", "Approval"}:
+            raise ValueError(f"{source}[{index}] has an unknown event_type")
+        if not _is_positive_timestamp(record.get("block_ts")):
+            raise ValueError(f"{source}[{index}] has no valid block_ts")
+        _require_token_info(record, source, index)
+        return
+
     if source == "internal":
         for key in ("hash", "internal_hash", "from", "to", "token_id"):
             _require_string(record, key, source, index)
@@ -162,6 +183,11 @@ async def run_smoke(address: str, days: int, limit: int) -> dict[str, Any]:
             (
                 "trc20_trc721",
                 await client.get_token_transfers(address, limit, 0, start_ms, end_ms),
+                "token_transfers",
+            ),
+            (
+                "trc1155",
+                await client.get_trc1155_transfers(address, limit, 0, start_ms, end_ms),
                 "token_transfers",
             ),
             (
