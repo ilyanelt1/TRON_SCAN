@@ -110,9 +110,29 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
         if not isinstance(token_list, dict):
             raise ValueError(f"{source}[{index}] has no valid token_list")
         _require_token_info(token_list, source, index)
+        call_value = token_list.get("call_value")
+        if isinstance(call_value, bool) or not isinstance(call_value, (int, str)):
+            raise ValueError(f"{source}[{index}] has no valid token_list.call_value")
+        token_id = token_list.get("token_id")
+        if not isinstance(token_id, str) or not token_id.strip():
+            raise ValueError(f"{source}[{index}] has no valid token_list.token_id")
         values = record.get("valueInfoList")
         if not isinstance(values, list):
             raise ValueError(f"{source}[{index}] has no valid valueInfoList")
+        for value_index, value_info in enumerate(values):
+            if not isinstance(value_info, dict):
+                raise ValueError(f"{source}[{index}].valueInfoList[{value_index}] is not an object")
+            _require_token_info(
+                value_info,
+                source,
+                value_index,
+                parent_key="tokenInfo",
+            )
+            call_amount = value_info.get("callValue")
+            if isinstance(call_amount, bool) or not isinstance(call_amount, (int, str)):
+                raise ValueError(
+                    f"{source}[{index}].valueInfoList[{value_index}] has no valid callValue"
+                )
         return
 
     raise ValueError(f"Unknown TronScan response type: {source}")
