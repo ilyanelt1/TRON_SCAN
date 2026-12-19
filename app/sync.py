@@ -11,6 +11,11 @@ from app.sync_status import record_source_sync_status
 from app.tronscan import TronScanClient
 
 PROVIDER_MAX_OFFSET = 10_000
+MAX_TRANSACTION_RANGE_SPLITS = 128
+
+
+class _SplitTransactionRange(Exception):
+    """Signal that a TronScan time range must be fetched in smaller pieces."""
 
 
 def _optional_count(value: object, field_name: str) -> int | None:
@@ -26,6 +31,14 @@ def _optional_count(value: object, field_name: str) -> int | None:
     if not isinstance(value, int) or value < 0:
         raise ValueError(f"TronScan returned invalid {field_name} pagination metadata")
     return value
+
+
+def _reported_total(page: dict[str, Any]) -> int | None:
+    if page.get("totalHitsAccurate") is False:
+        return None
+    range_total = _optional_count(page.get("rangeTotal"), "rangeTotal")
+    total = _optional_count(page.get("total"), "total")
+    return range_total if range_total is not None else total
 
 
 def _validate_records(records: list[Any]) -> list[dict[str, object]]:
@@ -56,6 +69,110 @@ def _validate_records(records: list[Any]) -> list[dict[str, object]]:
     return normalized
 
 
+async def _fetch_transaction_range(
+    client: TronScanClient,
+    settings: Settings,
+    address: str,
+    start_timestamp: int,
+    end_timestamp: int,
+    page_size: int,
+    split_budget: list[int],
+) -> tuple[list[dict[str, object]], int]:
+    """Fetch one verifiable time range, splitting it when TronScan pagination is unreliable."""
+    page_count_limit = min(
+        settings.max_sync_pages,
+        PROVIDER_MAX_OFFSET // page_size,
+    )
+    records: list[Any] = []
+    provider_records = 0
+    offset = 0
+    reported_total: int | None = None
+
+    try:
+        for page_number in range(page_count_limit):
+            page = await client.get_transactions(
+                address=address,
+                limit=page_size,
+                start=offset,
+                start_timestamp=start_timestamp,
+                end_timestamp=end_timestamp,
+            )
+            page_records = page.get("data", [])
+            if not isinstance(page_records, list):
+                raise ValueError("TronScan returned an invalid transaction page")
+
+            if page_number == 0:
+                reported_total = _reported_total(page)
+                # TronScan caps offset pagination at 10,000. Treat a total at
+                # the cap as potentially truncated and split it proactively.
+                if reported_total is not None and reported_total >= PROVIDER_MAX_OFFSET:
+                    raise _SplitTransactionRange
+
+            elif page.get("totalHitsAccurate") is False:
+                # The provider explicitly says its count is approximate.
+                reported_total = None
+
+            records.extend(page_records)
+            provider_records += len(page_records)
+            next_offset = offset + len(page_records)
+
+            if len(page_records) < page_size:
+                if reported_total is not None and next_offset < reported_total:
+                    # Counts and returned rows sometimes disagree. Smaller time
+                    # windows are more reliable than trusting the stale count.
+                    raise _SplitTransactionRange
+                break
+
+            if reported_total is not None and next_offset >= reported_total:
+                break
+
+            if next_offset + page_size > PROVIDER_MAX_OFFSET:
+                raise _SplitTransactionRange
+
+            if page_number + 1 == page_count_limit:
+                raise RuntimeError("sync page limit reached; narrow the requested time range")
+
+            offset = next_offset
+        else:
+            raise RuntimeError("sync page limit reached; narrow the requested time range")
+
+    except _SplitTransactionRange:
+        split_budget[0] += 1
+        if split_budget[0] > MAX_TRANSACTION_RANGE_SPLITS:
+            raise RuntimeError(
+                "TronScan pagination stayed inconsistent after "
+                f"{MAX_TRANSACTION_RANGE_SPLITS} time-range splits"
+            ) from None
+        if start_timestamp >= end_timestamp:
+            raise RuntimeError(
+                "TronScan pagination remained inconsistent in a 1 ms interval; "
+                "the provider cannot expose this range completely with offset pagination"
+            ) from None
+
+        midpoint = (start_timestamp + end_timestamp) // 2
+        left = await _fetch_transaction_range(
+            client,
+            settings,
+            address,
+            start_timestamp,
+            midpoint,
+            page_size,
+            split_budget,
+        )
+        right = await _fetch_transaction_range(
+            client,
+            settings,
+            address,
+            midpoint + 1,
+            end_timestamp,
+            page_size,
+            split_budget,
+        )
+        return left[0] + right[0], left[1] + right[1]
+
+    return _validate_records(records), provider_records
+
+
 async def sync_wallet(
     session: Session,
     client: TronScanClient,
@@ -74,83 +191,30 @@ async def sync_wallet(
     if to_date.astimezone(UTC) > datetime.now(UTC):
         raise ValueError("to_date must not be in the future")
 
+    start_timestamp = int(from_date.timestamp() * 1000)
+    end_timestamp = int(to_date.timestamp() * 1000)
+
     track_wallet(session, address)
     record_source_sync_status(
         session,
         address,
         "transactions",
         "running",
-        from_timestamp=int(from_date.timestamp() * 1000),
-        to_timestamp=int(to_date.timestamp() * 1000),
+        from_timestamp=start_timestamp,
+        to_timestamp=end_timestamp,
     )
     try:
-        fetched = 0
-        provider_records = 0
-        inserted = 0
-        offset = 0
-        page_count_limit = min(
-            settings.max_sync_pages,
-            (PROVIDER_MAX_OFFSET + page_size - 1) // page_size,
+        normalized, provider_records = await _fetch_transaction_range(
+            client,
+            settings,
+            address,
+            start_timestamp,
+            end_timestamp,
+            page_size,
+            [0],
         )
-
-        for _ in range(page_count_limit):
-            page = await client.get_transactions(
-                address=address,
-                limit=page_size,
-                start=offset,
-                start_timestamp=int(from_date.timestamp() * 1000),
-                end_timestamp=int(to_date.timestamp() * 1000),
-            )
-            records = page.get("data", [])
-            if not isinstance(records, list):
-                raise ValueError("TronScan returned an invalid transaction page")
-
-            normalized = _validate_records(records)
-            if page.get("totalHitsAccurate") is False:
-                range_total = None
-                reported_total = None
-            else:
-                range_total = _optional_count(page.get("rangeTotal"), "rangeTotal")
-                total = _optional_count(page.get("total"), "total")
-                reported_total = range_total if range_total is not None else total
-
-            if range_total is None and reported_total == PROVIDER_MAX_OFFSET:
-                raise RuntimeError(
-                    "TronScan total reached its 10,000-record cap; "
-                    "split the requested time range to verify completeness"
-                )
-
-            fetched += len(normalized)
-            provider_records += len(records)
-            inserted += save_transactions(session, address, normalized)
-
-            page_record_count = len(records)
-            next_offset = offset + page_record_count
-            if isinstance(range_total, int) and range_total > PROVIDER_MAX_OFFSET:
-                raise RuntimeError(
-                    "TronScan result exceeds its 10,000-record offset window; "
-                    "split the requested time range into smaller intervals"
-                )
-
-            if page_record_count < page_size:
-                if reported_total is not None and next_offset != reported_total:
-                    raise RuntimeError(
-                        "transactions pagination ended early: provider reported "
-                        f"{reported_total} records but returned {next_offset}"
-                    )
-                break
-
-            if isinstance(reported_total, int) and next_offset >= reported_total:
-                break
-
-            if next_offset >= PROVIDER_MAX_OFFSET:
-                raise RuntimeError(
-                    "TronScan pagination reached its 10,000-record offset limit; "
-                    "split the requested time range"
-                )
-            offset = next_offset
-        else:
-            raise RuntimeError("sync page limit reached; narrow the requested time range")
+        fetched = len(normalized)
+        inserted = save_transactions(session, address, normalized)
 
         mark_wallet_synced(session, address, to_date)
         record_source_sync_status(
@@ -158,8 +222,8 @@ async def sync_wallet(
             address,
             "transactions",
             "success",
-            from_timestamp=int(from_date.timestamp() * 1000),
-            to_timestamp=int(to_date.timestamp() * 1000),
+            from_timestamp=start_timestamp,
+            to_timestamp=end_timestamp,
             fetched=provider_records,
             normalized=fetched,
             inserted=inserted,
@@ -172,8 +236,8 @@ async def sync_wallet(
             address,
             "transactions",
             "failed",
-            from_timestamp=int(from_date.timestamp() * 1000),
-            to_timestamp=int(to_date.timestamp() * 1000),
+            from_timestamp=start_timestamp,
+            to_timestamp=end_timestamp,
             error=exc,
         )
         raise
