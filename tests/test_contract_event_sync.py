@@ -220,3 +220,32 @@ async def test_contract_event_sync_requires_timezone_and_api_key() -> None:
                 now.replace(tzinfo=None),
                 now,
             )
+
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_contract_event_sync_deduplicates_repeated_provider_event_id() -> None:
+    approval = event_record("Approval")
+    approval["event_index"] = 9
+    respx.get(f"{BASE_URL}/v1/accounts/{ADDRESS}/transactions/trc20").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "success": True,
+                "data": [approval, dict(approval)],
+                "meta": {},
+            },
+        )
+    )
+    settings = Settings(trongrid_api_key="test-key")
+
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            result = await sync_wallet_contract_events(
+                session, TronGridClient(settings, http_client), settings, ADDRESS, START, END
+            )
+            event_count = session.query(WalletContractEvent).count()
+
+    assert result == (2, 1)
+    assert event_count == 1
