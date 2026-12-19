@@ -29,7 +29,11 @@ def _mock_empty_trc1155_page() -> None:
         )
     )
 
-@pytest.mark.parametrize(("value", "expected"), [("0", 0), (" 42 ", 42), (42, 42), (None, None)])
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("0", 0), (" 42 ", 42), (42, 42), (None, None)],
+)
 def test_optional_count_accepts_integer_strings(value: object, expected: int | None) -> None:
     assert _optional_count(value, "rangeTotal") == expected
 
