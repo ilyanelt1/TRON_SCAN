@@ -11,6 +11,8 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.models import Wallet
+
 from app.config import get_settings
 from app.contract_event_sync import sync_wallet_contract_events
 from app.database import get_db
@@ -130,8 +132,7 @@ def export_wallet_csv(
 
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(
-        [
+    headers = [
             "record_type",
             "timestamp_utc",
             "source",
@@ -155,11 +156,33 @@ def export_wallet_csv(
             "is_reverted",
             "operation_summary",
             "tx_hash",
+            "validation_status",
+            "status_source",
+            "source_status",
+            "source_fetched",
+            "source_inserted",
+            "last_attempt_at",
+            "last_success_at",
+            "last_error_type",
+            "operation_amount_raw",
+            "operation_amount_unit",
+            "operation_resource",
+            "operation_owner_address",
+            "operation_receiver_address",
+            "operation_token_id",
+            "operation_lock",
+            "operation_lock_period_blocks",
         ]
-    )
+    writer.writerow(headers)
 
-    def write_record(*values: object) -> None:
-        writer.writerow([_csv_cell(value) for value in values])
+    def write_record(*values: object, **extra: object) -> None:
+        row = {field: value for field, value in zip(headers, values, strict=False)}
+        row.update(extra)
+        writer.writerow([_csv_cell(row.get(field)) for field in headers])
+
+    wallet = session.get(Wallet, address)
+    if wallet is None:
+        raise HTTPException(status_code=404, detail="Wallet is not tracked")
 
     page_size = 1000
     offset = 0
@@ -174,18 +197,29 @@ def export_wallet_csv(
         )
         for transaction in transactions:
             activity = describe_transaction(transaction.raw_data, transaction.details_data)
+            contract_type = activity.get("contract_type")
+            is_value_transfer = contract_type in (1, 2)
             direction = (
                 "self"
-                if transaction.from_address == address and transaction.to_address == address
+                if is_value_transfer
+                and transaction.from_address == address
+                and transaction.to_address == address
                 else "out"
-                if transaction.from_address == address
+                if is_value_transfer and transaction.from_address == address
                 else "in"
-                if transaction.to_address == address
-                else "other"
+                if is_value_transfer and transaction.to_address == address
+                else "operation"
+                if activity.get("activity_category") == "staking"
+                else "interaction"
             )
-            operation_summary = activity.get("operation_summary")
-            if operation_summary is None:
-                operation_summary = activity.get("operation_details")
+            operation_details = activity.get("operation_details")
+            if not isinstance(operation_details, dict):
+                operation_details = {}
+            operation_summary = (
+                activity.get("operation_summary")
+                or activity.get("method_name")
+                or activity.get("contract_type_name")
+            )
             status = (
                 "REVERT"
                 if activity.get("is_reverted") is True
@@ -217,6 +251,31 @@ def export_wallet_csv(
                 activity.get("is_reverted"),
                 operation_summary,
                 transaction.tx_hash,
+                operation_amount_raw=(
+                    operation_details.get("amount_raw")
+                    or (transaction.amount if is_value_transfer else None)
+                ),
+                operation_amount_unit=(
+                    operation_details.get("amount_unit")
+                    or (
+                        "SUN"
+                        if contract_type == 1
+                        else "raw_token_units"
+                        if contract_type == 2
+                        else None
+                    )
+                ),
+                operation_resource=operation_details.get("resource"),
+                operation_owner_address=operation_details.get("owner_address"),
+                operation_receiver_address=(
+                    operation_details.get("receiver_address")
+                    or transaction.to_address
+                    if activity.get("activity_category") == "staking"
+                    else operation_details.get("receiver_address")
+                ),
+                operation_token_id=operation_details.get("token_id"),
+                operation_lock=operation_details.get("lock"),
+                operation_lock_period_blocks=operation_details.get("lock_period_blocks"),
             )
         offset += len(transactions)
         if not transactions or offset >= total:
@@ -244,6 +303,39 @@ def export_wallet_csv(
                 if transfer.from_address == address
                 else "other"
             )
+            raw_status = transfer.raw_data
+
+            def status_flag(key: str) -> bool | None:
+                value = raw_status.get(key)
+                if isinstance(value, bool):
+                    return value
+                if isinstance(value, int) and value in (0, 1):
+                    return bool(value)
+                return None
+
+            execution_status = next(
+                (
+                    raw_status.get(key)
+                    for key in ("finalResult", "contractRet", "contract_ret", "result")
+                    if isinstance(raw_status.get(key), str) and raw_status.get(key)
+                ),
+                None,
+            )
+            is_reverted = status_flag("revert")
+            if execution_status is None and is_reverted is True:
+                execution_status = "REVERT"
+            is_confirmed = status_flag("confirmed")
+            has_provider_status = any(
+                key in raw_status
+                for key in (
+                    "confirmed",
+                    "revert",
+                    "finalResult",
+                    "contractRet",
+                    "contract_ret",
+                    "result",
+                )
+            )
             write_record(
                 "transfer",
                 transfer.block_timestamp.isoformat(),
@@ -268,6 +360,15 @@ def export_wallet_csv(
                 "",
                 "",
                 transfer.tx_hash,
+                validation_status="accepted_by_importer",
+                status_source=(
+                    "provider_response"
+                    if has_provider_status
+                    else "confirm=0 query and importer validation"
+                ),
+                execution_status=execution_status,
+                is_confirmed=is_confirmed,
+                is_reverted=is_reverted,
             )
         offset += len(transfers)
         if not transfers or offset >= total:
@@ -322,6 +423,40 @@ def export_wallet_csv(
         offset += len(events)
         if not events or offset >= total:
             break
+
+    source_statuses = dict(wallet.source_sync_status or {})
+    settings = get_settings()
+    for source in (
+        "transactions",
+        "trx_trc10",
+        "trc20_trc721",
+        "trc1155",
+        "internal",
+        "contract_events",
+    ):
+        metadata = source_statuses.get(source)
+        if not isinstance(metadata, dict):
+            state = (
+                "disabled_missing_api_key"
+                if source == "contract_events"
+                and (
+                    settings.trongrid_api_key is None
+                    or not settings.trongrid_api_key.get_secret_value()
+                )
+                else "not_synced"
+            )
+            metadata = {"state": state}
+        write_record(
+            "sync_status",
+            source=source,
+            source_status=metadata.get("state"),
+            source_fetched=metadata.get("fetched"),
+            source_inserted=metadata.get("inserted"),
+            last_attempt_at=metadata.get("last_attempt_at"),
+            last_success_at=metadata.get("last_success_at"),
+            last_error_type=metadata.get("last_error_type"),
+            validation_status="source_checkpoint",
+        )
 
     return Response(
         content="\ufeff" + output.getvalue(),
