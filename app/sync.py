@@ -81,7 +81,7 @@ async def _fetch_transaction_range(
     """Fetch one verifiable time range, splitting it when TronScan pagination is unreliable."""
     page_count_limit = min(
         settings.max_sync_pages,
-        (PROVIDER_MAX_OFFSET + page_size - 1) // page_size,
+        PROVIDER_MAX_OFFSET // page_size,
     )
     records: list[Any] = []
     provider_records = 0
@@ -126,7 +126,7 @@ async def _fetch_transaction_range(
             if reported_total is not None and next_offset >= reported_total:
                 break
 
-            if next_offset >= PROVIDER_MAX_OFFSET:
+            if next_offset + page_size > PROVIDER_MAX_OFFSET:
                 raise _SplitTransactionRange
 
             if page_number + 1 == page_count_limit:
