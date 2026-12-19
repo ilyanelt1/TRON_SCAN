@@ -114,14 +114,26 @@ def test_wallet_csv_export_includes_all_record_types_and_selected_period() -> No
 
     rows = list(csv.reader(StringIO(response.content.decode("utf-8-sig"))))
     headers = rows[0]
-    records = {row[0]: row for row in rows[1:]}
-    assert len(rows) == 4
+    data_rows = [row for row in rows[1:] if row[0] != "sync_status"]
+    records = {row[0]: row for row in data_rows}
+    assert len(data_rows) == 3
     assert set(records) == {"on_chain_transaction", "transfer", "contract_event"}
     assert records["transfer"][headers.index("token_symbol")] == "'=SUM(1,1)"
     assert records["transfer"][headers.index("direction")] == "out"
+    assert records["transfer"][headers.index("validation_status")] == "accepted_by_importer"
+    assert records["transfer"][headers.index("status_source")] == (
+        "confirm=0 query and importer validation"
+    )
     assert records["contract_event"][headers.index("event_type")] == "Approval"
     assert records["on_chain_transaction"][headers.index("tx_hash")] == "a" * 64
-    assert all(row[headers.index("tx_hash")] != "c" * 64 for row in rows[1:])
+    assert records["on_chain_transaction"][headers.index("direction")] == "operation"
+    assert records["on_chain_transaction"][headers.index("operation_amount_raw")] == "2500000"
+    assert records["on_chain_transaction"][headers.index("operation_amount_unit")] == "SUN"
+    assert records["on_chain_transaction"][headers.index("operation_resource")] == "ENERGY"
+    assert records["on_chain_transaction"][headers.index("operation_receiver_address")] == COUNTERPARTY
+    status_rows = {row[headers.index("source")]: row for row in rows[1:] if row[0] == "sync_status"}
+    assert status_rows["internal"][headers.index("source_status")] == "not_synced"
+    assert all(row[headers.index("tx_hash")] != "c" * 64 for row in data_rows)
 
 
 def test_wallet_csv_export_rejects_invalid_date_ranges() -> None:
