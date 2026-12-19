@@ -1,6 +1,6 @@
+import csv
 from datetime import UTC, datetime
 from io import StringIO
-import csv
 
 from app.database import SessionLocal
 from app.main import app
