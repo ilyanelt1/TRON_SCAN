@@ -266,3 +266,47 @@ def test_decodes_governance_proposal_approval_and_revocation() -> None:
     assert approved["operation_summary"] == "Подтверждение proposal 12"
     assert revoked["operation_summary"] == "Отзыв подтверждения proposal 12"
     assert unspecified["operation_summary"] == "Изменение подтверждения proposal 12"
+
+
+def test_decodes_trx_and_trc10_transfer_parameters() -> None:
+    trx = describe_transaction(
+        {
+            "contractType": 1,
+            "contractData": {
+                "owner_address": "Towner",
+                "to_address": "Treceiver",
+                "amount": 1_500_000,
+            },
+        }
+    )
+    trc10 = describe_transaction(
+        {
+            "contractType": 2,
+            "contractData": {
+                "owner_address": "Towner",
+                "to_address": "Treceiver",
+                "asset_name": "1002000",
+                "amount": 2500,
+            },
+        }
+    )
+
+    assert trx["operation_details"] == {
+        "owner_address": "Towner",
+        "receiver_address": "Treceiver",
+        "amount_raw": "1500000",
+        "amount_unit": "SUN",
+        "amount_field": "amount",
+    }
+    assert trx["operation_summary"] == "Перевод 1500000 SUN → Treceiver"
+    assert trc10["operation_details"] == {
+        "owner_address": "Towner",
+        "receiver_address": "Treceiver",
+        "amount_raw": "2500",
+        "amount_unit": "raw_token_units",
+        "amount_field": "amount",
+        "token_id": "1002000",
+    }
+    assert trc10["operation_summary"] == (
+        "Перевод 2500 единиц TRC10 (token ID 1002000) → Treceiver"
+    )
