@@ -177,7 +177,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "confirmed": True,
                         "contractRet": "SUCCESS",
                         "finalResult": "SUCCESS",
-                        "revert": false,
+                        "revert": False,
                         "tokenInfo": {
                             "tokenId": "TExample1155Contract111111",
                             "tokenAbbr": "ART",
@@ -200,7 +200,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "confirmed": True,
                         "contractRet": "SUCCESS",
                         "finalResult": "SUCCESS",
-                        "revert": false,
+                        "revert": False,
                         "tokenInfo": {
                             "tokenId": "TExample1155Contract111111",
                             "tokenAbbr": "ART",
@@ -223,7 +223,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "confirmed": False,
                         "contractRet": "SUCCESS",
                         "finalResult": "SUCCESS",
-                        "revert": false,
+                        "revert": False,
                         "tokenInfo": {
                             "tokenId": "TExample1155Contract111111",
                             "tokenAbbr": "ART",
