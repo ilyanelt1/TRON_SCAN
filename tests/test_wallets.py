@@ -267,6 +267,22 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
                     "amount_raw": "5000000",
                     "raw_data": {"quant": "5000000"},
                 },
+                {
+                    "source": "internal",
+                    "asset_type": "trx",
+                    "event_key": "internal-event",
+                    "tx_hash": "c" * 64,
+                    "block_timestamp": datetime(2026, 10, 9, 12, tzinfo=UTC),
+                    "from_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+                    "to_address": VALID_ADDRESS,
+                    "contract_address": None,
+                    "token_id": "_",
+                    "token_symbol": "TRX",
+                    "token_name": "TRON",
+                    "decimals": 6,
+                    "amount_raw": "2500000",
+                    "raw_data": {"call_value": "2500000"},
+                },
             ],
         )
 
@@ -275,6 +291,26 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
         params={"asset_type": "trc20"},
     )
 
+    ordinary = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "ordinary"},
+    )
+    internal = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "internal"},
+    )
+    exact_source = client.get(
+        f"/api/v1/wallets/{VALID_ADDRESS}/transfers",
+        params={"source": "trc20_trc721"},
+    )
+
     assert response.status_code == 200
     assert response.json()["total"] == 1
     assert response.json()["transfers"][0]["token_symbol"] == USDT_SYMBOL
+    assert ordinary.status_code == 200
+    assert ordinary.json()["total"] == 2
+    assert ordinary.json()["source"] == "ordinary"
+    assert internal.status_code == 200
+    assert internal.json()["total"] == 1
+    assert internal.json()["transfers"][0]["source"] == "internal"
+    assert exact_source.json()["total"] == 1
