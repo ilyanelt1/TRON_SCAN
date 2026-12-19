@@ -10,6 +10,7 @@ from app.transfer_sync import (
     ASSET_TRX,
     NATIVE_ASSET_ID,
     NATIVE_ASSET_NAME,
+    _expand_internal_record,
     _normalize_transfer,
     _optional_count,
     sync_wallet_transfers,
@@ -390,6 +391,10 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
     assert wallet is not None
     assert wallet.transfers_synced_at is not None
     assert wallet.transfers_synced_at.replace(tzinfo=UTC) == end
+    assert wallet.source_sync_status["trx_trc10"]["state"] == "success"
+    assert wallet.source_sync_status["trc20_trc721"]["fetched"] == 2
+    assert wallet.source_sync_status["trc1155"]["fetched"] == 1
+    assert wallet.source_sync_status["internal"]["fetched"] == 2
 
 
 @pytest.mark.asyncio
@@ -834,3 +839,34 @@ def test_trc1155_normalization_rejects_non_integer_raw_quant() -> None:
 
     with pytest.raises(ValueError, match="no valid quant"):
         _normalize_transfer("trc1155", record, 0)
+
+
+def test_internal_transaction_uses_token_list_when_value_info_list_is_empty() -> None:
+    record = {
+        "hash": "c" * 64,
+        "internal_hash": "d" * 64,
+        "timestamp": 1_791_547_202_000,
+        "from": ADDRESS,
+        "to": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
+        "token_id": "_",
+        "call_value": 750_000,
+        "token_list": {
+            "token_id": "_",
+            "call_value": 750_000,
+            "tokenInfo": {
+                "tokenId": "_",
+                "tokenAbbr": "TRX",
+                "tokenName": "TRON",
+                "tokenDecimal": 6,
+                "tokenType": "trc10",
+            },
+        },
+        "valueInfoList": [],
+    }
+
+    expanded = _expand_internal_record(record)
+    assert len(expanded) == 1
+    normalized = _normalize_transfer("internal", expanded[0], 0)
+    assert normalized["amount_raw"] == "750000"
+    assert normalized["asset_type"] == ASSET_TRX
+    assert normalized["token_id"] == NATIVE_ASSET_ID
