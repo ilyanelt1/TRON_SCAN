@@ -20,8 +20,8 @@ BASE_URL = "https://apilist.tronscanapi.com"
 
 
 def mock_empty_transfer_endpoints() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
-        return_value=httpx.Response(200, json={"data": [], "total": 0, "rangeTotal": 0})
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
+        return_value=httpx.Response(200, json={"Data": [], "total": 0, "rangeTotal": 0})
     )
     respx.get(f"{BASE_URL}/api/token_trc20/transfers").mock(
         return_value=httpx.Response(

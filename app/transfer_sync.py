@@ -145,25 +145,34 @@ def _normalize_transfer(
         timestamp = _timestamp(record, "timestamp", index)
         from_address = _required_string(record, "transferFromAddress", index)
         to_address = _required_string(record, "transferToAddress", index)
-        token_info = _nested_dict(record, "tokenInfo")
-        if not token_info:
-            raise ValueError(f"TronScan transfer at index {index} has no tokenInfo")
-        token_id = _required_string(token_info, "tokenId", index)
-        decimals = _required_decimals(token_info, "tokenDecimal", index)
-        token_type = _required_string(token_info, "tokenType", index).lower()
-        if token_type != ASSET_TRC10:
-            raise ValueError(f"TronScan transfer at index {index} has an unsupported token type")
         raw_token_name = _required_string(record, "tokenName", index)
-        token_name = _required_string(token_info, "tokenName", index)
-        asset_type = (
-            ASSET_TRX
-            if raw_token_name == NATIVE_ASSET_ID or token_type == ASSET_TRX
-            else ASSET_TRC10
-        )
+        token_info = _nested_dict(record, "tokenInfo")
+        token_type_value = token_info.get("tokenType")
+        token_type = token_type_value.lower() if isinstance(token_type_value, str) else None
         amount_raw = _required_amount(record, "amount", index)
         contract_address = None
-        token_symbol = _required_string(token_info, "tokenAbbr", index)
         unique_id = _optional_string(record, "id")
+
+        if raw_token_name == NATIVE_ASSET_ID or token_type == ASSET_TRX:
+            # The current asset-transfer endpoint may return an empty optional
+            # tokenInfo object for native TRX. TRX uses six SUN decimals.
+            asset_type = ASSET_TRX
+            token_id = NATIVE_ASSET_ID
+            token_symbol = ASSET_TRX.upper()
+            token_name = NATIVE_ASSET_NAME
+            decimals = 6
+        else:
+            if not token_info:
+                raise ValueError(f"TronScan transfer at index {index} has no tokenInfo")
+            token_id = _required_string(token_info, "tokenId", index)
+            decimals = _required_decimals(token_info, "tokenDecimal", index)
+            if token_type != ASSET_TRC10:
+                raise ValueError(
+                    f"TronScan transfer at index {index} has an unsupported token type"
+                )
+            asset_type = ASSET_TRC10
+            token_name = _required_string(token_info, "tokenName", index)
+            token_symbol = _required_string(token_info, "tokenAbbr", index)
     elif source == "trc20_trc721":
         tx_hash = _required_string(record, "transaction_id", index)
         timestamp = _timestamp(record, "block_ts", index)

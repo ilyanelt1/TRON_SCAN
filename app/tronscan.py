@@ -115,15 +115,19 @@ class TronScanClient:
             "address": address,
             "limit": limit,
             "start": start,
-            "sort": "-timestamp",
-            "count": "true",
             "start_timestamp": start_timestamp,
             "end_timestamp": end_timestamp,
             "confirm": "0",
         }
-        payload = await self._get_json("/api/transfer", params)
-        if not isinstance(payload.get("data"), list):
+        payload = await self._get_json("/api/asset/transfer", params)
+        records_key = "Data" if "Data" in payload else "data"
+        records = payload.get(records_key)
+        if not isinstance(records, list):
             raise TronScanError("TronScan returned an unexpected asset transfer page")
+
+        # Keep the importer's internal response contract stable while accepting
+        # the current TronScan endpoint's capitalized Data field.
+        payload["data"] = records
         return payload
 
     async def get_token_transfers(

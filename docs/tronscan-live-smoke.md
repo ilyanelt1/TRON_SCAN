@@ -36,14 +36,15 @@ python -m scripts.tronscan_smoke TYourPublicTronAddress --days 14 --limit 5
 A successful run reports one result for each supported endpoint:
 
 - `/api/transaction` — transaction list;
-- `/api/transfer` — TRX/TRC10 transfer list;
+- `/api/asset/transfer` — TRX/TRC10 transfer list (the current response uses `Data`, normalized internally to `data`);
 - `/api/token_trc20/transfers` — TRC20/TRC721 transfer list;
 - `/api/token_trc1155/transfers` — TRC1155 transfer and Approval event list (only Transfer records enter transfer totals);
 - `/api/internal-transaction` — internal transaction list;
 - `/api/transaction-info` — transaction details, when the first endpoint returned a record.
 
 The check validates the fields currently read by this project, not every optional field returned by
-TronScan. Empty arrays are valid responses. A schema mismatch or HTTP error fails the command;
+TronScan. Native TRX records use tokenName "_" and the provider may return an empty optional
+tokenInfo object; the importer assigns the protocol's six-decimal SUN precision in this case. Empty arrays are valid responses. A schema mismatch or HTTP error fails the command;
 inspect the endpoint documentation and update the importer and its fixtures before retrying.
 
 The provider may mark pagination counters as unreliable with `totalHitsAccurate=false`,

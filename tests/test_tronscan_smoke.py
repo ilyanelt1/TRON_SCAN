@@ -223,3 +223,28 @@ def test_validate_internal_record_accepts_token_id_from_parent_token_list() -> N
     assert records == [record]
     assert total == 1
     assert range_total == 1
+
+
+def test_validate_page_accepts_native_trx_with_empty_optional_token_info() -> None:
+    record = {
+        "transactionHash": "a" * 64,
+        "timestamp": 1_800_000_000_000,
+        "transferFromAddress": "Tfrom",
+        "transferToAddress": "Tto",
+        "amount": 1_500_000,
+        "tokenName": "_",
+        "contractRet": "SUCCESS",
+        "finalResult": "SUCCESS",
+        "confirmed": True,
+        "tokenInfo": {},
+    }
+
+    records, total, range_total = _validate_page(
+        "trx_trc10",
+        {"data": [record], "total": 1, "rangeTotal": 1},
+        "data",
+    )
+
+    assert records == [record]
+    assert total == 1
+    assert range_total == 1
