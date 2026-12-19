@@ -197,3 +197,45 @@ async def test_get_json_retries_transport_error() -> None:
 
     assert payload["data"] == []
     assert route.call_count == 2
+
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_get_trc1155_transfers_uses_related_address_and_confirmed_filter() -> None:
+    route = respx.get(f"{BASE_URL}/api/token_trc1155/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"token_transfers": [], "total": 0, "rangeTotal": 0},
+        )
+    )
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        payload = await TronScanClient(Settings(), http_client).get_trc1155_transfers(
+            ADDRESS, 25, 50, 1_800_000_000_000, 1_800_086_400_000
+        )
+
+    assert payload["token_transfers"] == []
+    params = route.calls[0].request.url.params
+    assert params["relatedAddress"] == ADDRESS
+    assert params["start"] == "50"
+    assert params["limit"] == "25"
+    assert params["start_timestamp"] == "1800000000000"
+    assert params["end_timestamp"] == "1800086400000"
+    assert params["direction"] == "all"
+    assert params["confirm"] == "0"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_get_trc1155_transfers_rejects_non_list_payload() -> None:
+    respx.get(f"{BASE_URL}/api/token_trc1155/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"token_transfers": {"unexpected": True}},
+        )
+    )
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with pytest.raises(TronScanError, match="unexpected TRC1155 transfer page"):
+            await TronScanClient(Settings(), http_client).get_trc1155_transfers(
+                ADDRESS, 10, 0, 1_800_000_000_000, 1_800_086_400_000
+            )
