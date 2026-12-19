@@ -6,6 +6,7 @@ from app.config import Settings
 from app.database import SessionLocal
 from app.transfer_sync import (
     ASSET_TRC10,
+    ASSET_TRX,
     NATIVE_ASSET_ID,
     _expand_internal_record,
     _normalize_transfer,
@@ -182,7 +183,7 @@ def test_normalize_trx_transfer_accepts_missing_optional_token_info() -> None:
 
     assert normalized["asset_type"] == "trx"
     assert normalized["decimals"] == 6
-    assert normalized["token_symbol"] == "TRX"
+    assert normalized["token_symbol"] == ASSET_TRX.upper()
     assert normalized["amount_raw"] == "1000"
 
 
