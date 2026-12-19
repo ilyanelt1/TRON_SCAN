@@ -6,7 +6,6 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Wallet
 from app.repository import mark_contract_events_synced, save_contract_events, track_wallet
 from app.trongrid import TronGridClient, TronGridError
 
