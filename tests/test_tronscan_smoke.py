@@ -74,3 +74,80 @@ def test_validate_page_rejects_invalid_trc20_token_metadata() -> None:
             {"token_transfers": [record], "total": 1, "rangeTotal": 1},
             "token_transfers",
         )
+
+
+
+def test_validate_page_accepts_trc1155_transfer_and_approval_records() -> None:
+    common = {
+        "block_ts": 1_800_000_000_000,
+        "from_address": "Tfrom",
+        "to_address": "Tto",
+        "contract_address": "T1155Contract",
+        "quant": "0",
+        "contract_type": "trc1155",
+        "confirmed": True,
+        "contractRet": "SUCCESS",
+        "finalResult": "SUCCESS",
+        "revert": False,
+        "tokenInfo": {
+            "tokenId": "T1155Contract",
+            "tokenAbbr": "NFT",
+            "tokenName": "Multi Token",
+            "tokenDecimal": 0,
+            # The registered token type can differ from the transfer endpoint standard.
+            "tokenType": "trc721",
+        },
+    }
+    records, total, range_total = _validate_page(
+        "trc1155",
+        {
+            "token_transfers": [
+                {
+                    **common,
+                    "transaction_id": "a" * 64,
+                    "token_id": "42",
+                    "event_type": "Transfer",
+                },
+                {
+                    **common,
+                    "transaction_id": "b" * 64,
+                    "token_id": "42",
+                    "event_type": "Approval",
+                    "approval_amount": "0",
+                },
+            ],
+            "total": 2,
+            "rangeTotal": 2,
+        },
+        "token_transfers",
+    )
+
+    assert len(records) == 2
+    assert total == 2
+    assert range_total == 2
+
+
+def test_validate_page_rejects_trc1155_record_without_token_id() -> None:
+    record = {
+        "transaction_id": "a" * 64,
+        "block_ts": 1_800_000_000_000,
+        "from_address": "Tfrom",
+        "to_address": "Tto",
+        "contract_address": "Tcontract",
+        "contract_type": "trc1155",
+        "event_type": "Transfer",
+        "quant": "1",
+        "tokenInfo": {
+            "tokenId": "Tcontract",
+            "tokenAbbr": "NFT",
+            "tokenName": "Multi Token",
+            "tokenDecimal": 0,
+            "tokenType": "trc721",
+        },
+    }
+    with pytest.raises(ValueError, match="token_id"):
+        _validate_page(
+            "trc1155",
+            {"token_transfers": [record], "total": 1, "rangeTotal": 1},
+            "token_transfers",
+        )
