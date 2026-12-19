@@ -71,3 +71,15 @@ def test_dashboard_displays_contract_events_separately() -> None:
     assert "/contract-events?" in response.text
     assert "разрешение тратить токены" in response.text
     assert "TRONSCAN_TRONGRID_API_KEY" in response.text
+
+
+def test_dashboard_has_prominent_but_consistent_csv_export_action() -> None:
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert 'id="export" class="button-export"' in response.text
+    assert "min-height: 46px;" in response.text
+    assert "min-width: 188px;" in response.text
+    assert '"/export.csv"' in response.text
+    assert "window.location.assign(url)" in response.text
+    assert '["track", "sync", "refresh", "export"]' in response.text
