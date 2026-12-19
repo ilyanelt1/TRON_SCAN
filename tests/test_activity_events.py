@@ -179,10 +179,7 @@ def test_activity_events_api_paginates_and_does_not_change_transfer_analytics() 
     )
     analytics = client.get(
         f"/api/v1/wallets/{ADDRESS}/analytics",
-        params={
-            "from_date": "2026-12-19T00:00:00Z",
-            "to_date": "2026-12-20T00:00:00Z",
-        },
+        params={"from_date": "2026-12-19T00:00:00Z"},
     )
 
     assert page.status_code == 200
