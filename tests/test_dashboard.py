@@ -51,7 +51,6 @@ def test_dashboard_displays_top_level_transaction_activity_separately() -> None:
     assert "Последние операции" in response.text
 
 
-
 def test_dashboard_displays_decoded_operation_parameters_separately() -> None:
     response = client.get("/dashboard")
 
