@@ -60,7 +60,7 @@ Content-Type: application/json
 }
 ```
 
-If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash. The same request also collects confirmed TRX/TRC10 transfers, TRC20 transfer events, TRC721 events returned by TronScan, and successful contract internal transactions into a normalized transfer table. Requests use TronScan's confirmed-only filters and the importer independently rejects records explicitly marked unconfirmed, reverted, rejected, or unsuccessful. Transaction and transfer checkpoints are stored separately, never move backwards, and advance only after their respective source sets complete. Future end dates are rejected.
+If dates are omitted, the API synchronizes the configured initial lookback period (30 days by default). Synchronization is paginated and idempotent by wallet address + transaction hash. The same request also collects confirmed TRX/TRC10 transfers, TRC20 transfer events, TRC721 events returned by TronScan, and successful contract internal transactions into a normalized transfer table. Requests use TronScan's confirmed-only filters and the importer independently rejects records explicitly marked unconfirmed, reverted, rejected, or unsuccessful. Transaction and transfer checkpoints are stored separately, never move backwards, and advance only after their respective source sets complete. Future end dates are rejected. When `TRONSCAN_TRONGRID_API_KEY` is configured, synchronization also imports confirmed TRC20/TRC721 `Approval` and other non-`Transfer` events from TronGrid into a separate contract-event table with its own checkpoint. The TronGrid key is optional and is never used as the TronScan key.
 
 ### Query saved transactions by time
 
@@ -79,6 +79,16 @@ GET /api/v1/wallets/{address}/analytics?from_date=2026-12-01T00:00:00Z&to_date=2
 ```
 
 Returns event counts by direction, exact raw-quantity totals grouped by asset/contract/token, and the 20 most active counterparties. Amounts remain integer raw units; use each asset's `decimals` to interpret them. If legacy rows contain a non-integer or missing amount, `amounts_complete` is false for that asset, the dashboard marks the totals as incomplete, and the raw sum must not be treated as complete. New TRC20 and internal-transfer amounts are validated as non-negative integers during import. The default period is the latest 30 days.
+
+### Query contract events
+
+```http
+GET /api/v1/wallets/{address}/contract-events?event_type=Approval&from_date=2026-12-01T00:00:00Z&to_date=2026-12-12T23:59:59Z&limit=50&offset=0
+```
+
+This endpoint reads the isolated `wallet_contract_events` table. Approval `value_raw` is an allowance in token base units, not an incoming or outgoing transfer. Transfer records from the TronGrid event feed are intentionally skipped because the existing TronScan transfer pipeline already stores them. Unknown future event types are retained with their raw payload. The endpoint reports `enabled=false` when no TronGrid key is configured.
+
+The TronGrid API key is a separate read-only service credential. The service uses the `TRON-PRO-API-KEY` header and cursor pagination; rate limits and daily quotas are provider-managed.
 
 ### Private dashboard
 
@@ -116,6 +126,9 @@ Configuration is available through `.env`:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TRONSCAN_API_KEY` | empty | Optional TronScan API key |
+| `TRONSCAN_TRONGRID_API_KEY` | empty | Optional dedicated TronGrid API key for Approval and other non-Transfer events |
+| `TRONSCAN_TRONGRID_API_BASE_URL` | `https://api.trongrid.io` | TronGrid V1 indexed API base URL |
+| `TRONSCAN_TRONGRID_PAGE_SIZE` | 200 | Cursor-based event history page size (maximum 200) |
 | `TRONSCAN_DATABASE_URL` | local PostgreSQL URL | Database connection |
 | `TRONSCAN_WORKER_INTERVAL_SECONDS` | 60 | Polling interval |
 | `TRONSCAN_INITIAL_SYNC_LOOKBACK_DAYS` | 30 | Initial history window |
