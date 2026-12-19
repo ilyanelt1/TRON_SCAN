@@ -425,6 +425,14 @@ def test_transactions_api_exposes_contract_activity_without_changing_transfer_an
                     "timestamp": 1791547201000,
                     "ownerAddress": VALID_ADDRESS,
                     "contractType": 57,
+                    "contractData": {
+                        "owner_address": VALID_ADDRESS,
+                        "receiver_address": "TReceiverAddress",
+                        "balance": 2500000,
+                        "resource": 1,
+                        "lock": True,
+                        "lock_period": 86400,
+                    },
                     "contractRet": "SUCCESS",
                     "confirmed": True,
                     "revert": False,
@@ -450,6 +458,19 @@ def test_transactions_api_exposes_contract_activity_without_changing_transfer_an
     assert contract["is_reverted"] is False
     assert staking["contract_type_name"] == "DelegateResourceContract"
     assert staking["activity_category"] == "staking"
+    assert staking["operation_details"] == {
+        "owner_address": VALID_ADDRESS,
+        "receiver_address": "TReceiverAddress",
+        "resource": "ENERGY",
+        "amount_raw": "2500000",
+        "amount_unit": "SUN",
+        "amount_field": "balance",
+        "lock": True,
+        "lock_period": 86400,
+    }
+    assert staking["operation_summary"] == (
+        "Делегирование 2500000 SUN (ENERGY) → TReceiverAddress"
+    )
 
     assert analytics.status_code == 200
     assert analytics.json()["total_events"] == 0
