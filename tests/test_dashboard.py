@@ -49,3 +49,14 @@ def test_dashboard_displays_top_level_transaction_activity_separately() -> None:
     assert "activity_category" in response.text
     assert '"/transactions?" + transactionParams.toString()' in response.text
     assert "Последние операции" in response.text
+
+
+def test_dashboard_displays_contract_events_separately() -> None:
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert 'id="contract-events"' in response.text
+    assert 'id="contract-event-type"' in response.text
+    assert "/contract-events?" in response.text
+    assert "разрешение тратить токены" in response.text
+    assert "TRONSCAN_TRONGRID_API_KEY" in response.text
