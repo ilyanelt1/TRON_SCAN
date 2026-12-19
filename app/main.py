@@ -9,10 +9,12 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.contract_event_sync import sync_wallet_contract_events
 from app.database import get_db
 from app.repository import (
     get_transaction,
     list_wallets,
+    query_contract_events,
     query_transactions,
     query_transfers,
     query_wallet_analytics,
@@ -20,6 +22,8 @@ from app.repository import (
     track_wallet,
 )
 from app.schemas import (
+    ContractEventListResponse,
+    ContractEventResponse,
     SyncRequest,
     SyncResponse,
     TransactionDetailResponse,
@@ -34,6 +38,7 @@ from app.sync import sync_wallet
 from app.sync_lock import SyncAlreadyRunning, wallet_sync_lock
 from app.transaction_activity import describe_transaction
 from app.transfer_sync import sync_wallet_transfers
+from app.trongrid import TronGridClient, TronGridError
 from app.tronscan import TronScanClient, TronScanError
 from app.validation import validate_tron_address
 
@@ -176,6 +181,12 @@ async def synchronize_wallet(
     if end > datetime.now(UTC):
         raise HTTPException(status_code=422, detail="to_date must not be in the future")
 
+    contract_events_enabled = settings.trongrid_api_key is not None and bool(
+        settings.trongrid_api_key.get_secret_value()
+    )
+    contract_events_fetched = 0
+    contract_events_inserted = 0
+
     try:
         with wallet_sync_lock(session.get_bind(), address):
             async with httpx.AsyncClient(
@@ -201,12 +212,28 @@ async def synchronize_wallet(
                     end,
                     min(request.page_size, settings.max_page_size),
                 )
+            if contract_events_enabled:
+                async with httpx.AsyncClient(
+                    base_url=settings.trongrid_api_base_url,
+                    timeout=settings.request_timeout_seconds,
+                ) as trongrid_http_client:
+                    (
+                        contract_events_fetched,
+                        contract_events_inserted,
+                    ) = await sync_wallet_contract_events(
+                        session,
+                        TronGridClient(settings, trongrid_http_client),
+                        settings,
+                        address,
+                        start,
+                        end,
+                    )
     except SyncAlreadyRunning as exc:
         raise HTTPException(
             status_code=409,
             detail="Wallet synchronization is already running",
         ) from exc
-    except (TronScanError, RuntimeError, ValueError) as exc:
+    except (TronGridError, TronScanError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Wallet synchronization failed") from exc
 
     return SyncResponse(
@@ -215,8 +242,69 @@ async def synchronize_wallet(
         inserted=inserted,
         transfer_fetched=transfer_fetched,
         transfer_inserted=transfer_inserted,
+        contract_events_enabled=contract_events_enabled,
+        contract_events_fetched=contract_events_fetched,
+        contract_events_inserted=contract_events_inserted,
         from_date=start,
         to_date=end,
+    )
+
+
+@app.get(
+    "/api/v1/wallets/{address}/contract-events",
+    response_model=ContractEventListResponse,
+    tags=["contract events"],
+)
+def wallet_contract_events(
+    address: WalletAddress,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    event_type: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+    from_date: datetime | None = None,
+    to_date: datetime | None = None,
+    session: Session = Depends(get_db),
+) -> ContractEventListResponse:
+    if from_date is not None and from_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="from_date must include a timezone")
+    if to_date is not None and to_date.tzinfo is None:
+        raise HTTPException(status_code=422, detail="to_date must include a timezone")
+    if from_date is not None:
+        from_date = from_date.astimezone(UTC)
+    if to_date is not None:
+        to_date = to_date.astimezone(UTC)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must not be later than to_date")
+
+    validate_tron_address(address)
+    settings = get_settings()
+    if limit > settings.max_page_size:
+        raise HTTPException(
+            status_code=422,
+            detail="Requested page size exceeds configured maximum",
+        )
+
+    records, total = query_contract_events(
+        session,
+        address,
+        limit,
+        offset,
+        from_date,
+        to_date,
+        event_type,
+    )
+    enabled = settings.trongrid_api_key is not None and bool(
+        settings.trongrid_api_key.get_secret_value()
+    )
+    return ContractEventListResponse(
+        address=address,
+        enabled=enabled,
+        total=total,
+        limit=limit,
+        offset=offset,
+        event_type=event_type,
+        from_date=from_date,
+        to_date=to_date,
+        events=[ContractEventResponse.model_validate(record) for record in records],
     )
 
 

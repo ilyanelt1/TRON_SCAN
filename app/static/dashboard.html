@@ -105,6 +105,26 @@
   </section>
 
   <section class="panel">
+    <h2>Approval и события контрактов</h2>
+    <p class="muted">Approval отражает разрешение тратить токены, а не фактический перевод. Эти записи не включаются в статистику переводов.</p>
+    <div class="grid">
+      <div>
+        <label for="contract-event-type">Тип события</label>
+        <select id="contract-event-type">
+          <option value="">Все события</option>
+          <option value="Approval">Approval</option>
+        </select>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Время (UTC)</th><th>Событие</th><th>Токен / контракт</th><th>Владелец</th><th>Разрешённый адрес</th><th>Allowance / value raw</th><th>Tx hash</th></tr></thead>
+        <tbody id="contract-events"><tr><td colspan="7" class="muted">Нет данных</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
     <h2>Последние операции</h2>
     <div class="table-wrap">
       <table>
@@ -177,11 +197,12 @@
       method: "POST",
       body: JSON.stringify(body)
     });
-    setStatus("Синхронизация завершена. Транзакций: " + result.inserted +
-      ", переводов: " + result.transfer_inserted + ".");
     await refreshData(false);
+    const contractEventStatus = result.contract_events_enabled
+      ? ", событий контрактов: " + result.contract_events_inserted
+      : ", Approval отключён (не задан TronGrid API key)";
     setStatus("Синхронизация завершена. Транзакций: " + result.inserted +
-      ", переводов: " + result.transfer_inserted + ".");
+      ", переводов: " + result.transfer_inserted + contractEventStatus + ".");
   }
 
   function cell(row, value, className) {
@@ -200,12 +221,17 @@
     transferParams.set("limit", "50");
     const transactionParams = new URLSearchParams(suffix);
     transactionParams.set("limit", "50");
+    const contractEventParams = new URLSearchParams(suffix);
+    contractEventParams.set("limit", "50");
+    const contractEventType = byId("contract-event-type").value;
+    if (contractEventType) contractEventParams.set("event_type", contractEventType);
     const source = byId("source").value;
     if (source) transferParams.set("source", source);
-    const [analytics, transfers, transactions] = await Promise.all([
+    const [analytics, transfers, transactions, contractEvents] = await Promise.all([
       api("/api/v1/wallets/" + encodeURIComponent(address) + "/analytics" + separator),
       api("/api/v1/wallets/" + encodeURIComponent(address) + "/transfers?" + transferParams.toString()),
-      api("/api/v1/wallets/" + encodeURIComponent(address) + "/transactions?" + transactionParams.toString())
+      api("/api/v1/wallets/" + encodeURIComponent(address) + "/transactions?" + transactionParams.toString()),
+      api("/api/v1/wallets/" + encodeURIComponent(address) + "/contract-events?" + contractEventParams.toString())
     ]);
 
     byId("metrics").replaceChildren();
@@ -310,6 +336,42 @@
       });
     }
 
+    const contractEventBody = byId("contract-events");
+    contractEventBody.replaceChildren();
+    if (!contractEvents.enabled) {
+      const row = contractEventBody.insertRow();
+      const empty = document.createElement("td");
+      empty.colSpan = 7;
+      empty.className = "muted";
+      empty.textContent = "События отключены. Добавьте TRONSCAN_TRONGRID_API_KEY в .env и перезапустите сервис.";
+      row.appendChild(empty);
+    } else if (!contractEvents.events.length) {
+      const row = contractEventBody.insertRow();
+      const empty = document.createElement("td");
+      empty.colSpan = 7;
+      empty.className = "muted";
+      empty.textContent = "Нет Approval или других событий за выбранный период";
+      row.appendChild(empty);
+    } else {
+      contractEvents.events.forEach((event) => {
+        const row = contractEventBody.insertRow();
+        cell(row, new Date(event.block_timestamp).toISOString());
+        cell(row, event.event_type);
+        cell(row, (event.token_symbol || event.token_name || "Token") + " / " + event.contract_address);
+        cell(row, event.from_address);
+        cell(row, event.to_address);
+        cell(row, event.value_raw);
+        const hashCell = document.createElement("td");
+        const link = document.createElement("a");
+        link.href = "https://tronscan.org/#/transaction/" + encodeURIComponent(event.tx_hash);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = event.tx_hash;
+        hashCell.appendChild(link);
+        row.appendChild(hashCell);
+      });
+    }
+
     const transferBody = byId("transfers");
     transferBody.replaceChildren();
     if (!transfers.transfers.length) {
@@ -356,6 +418,7 @@
   byId("sync").addEventListener("click", () => run("sync", syncWallet));
   byId("refresh").addEventListener("click", () => run("refresh", refreshData));
   byId("source").addEventListener("change", () => run("refresh", refreshData));
+  byId("contract-event-type").addEventListener("change", () => run("refresh", refreshData));
 
   const now = new Date();
   const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
