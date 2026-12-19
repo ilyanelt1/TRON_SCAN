@@ -151,7 +151,6 @@ async def sync_wallet(
             raise RuntimeError("sync page limit reached; narrow the requested time range")
 
         mark_wallet_synced(session, address, to_date)
-        return fetched, inserted
         record_source_sync_status(
             session,
             address,
@@ -162,6 +161,7 @@ async def sync_wallet(
             fetched=fetched,
             inserted=inserted,
         )
+        return fetched, inserted
     except Exception as exc:
         session.rollback()
         record_source_sync_status(
@@ -174,7 +174,6 @@ async def sync_wallet(
             error=exc,
         )
         raise
-    return fetched, inserted
 
 
 def default_sync_window(
