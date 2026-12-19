@@ -59,4 +59,4 @@ def test_dashboard_displays_decoded_operation_parameters_separately() -> None:
     assert "transaction.operation_summary" in response.text
     assert "transaction.operation_details" in response.text
     assert "Параметры недоступны" in response.text
-    assert 'empty.colSpan = 7' in response.text
+    assert "empty.colSpan = 7" in response.text
