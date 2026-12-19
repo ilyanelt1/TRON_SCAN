@@ -98,7 +98,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         "tokenName": "_",
                         "contractRet": "SUCCESS",
                         "revert": False,
-                        "tokenInfo": {}
+                        "tokenInfo": {},
                     }
                 ],
             },
