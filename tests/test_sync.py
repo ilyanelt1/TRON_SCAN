@@ -12,7 +12,6 @@ from app.tronscan import TronScanClient
 ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 BASE_URL = "https://apilist.tronscanapi.com"
 
-
 @pytest.mark.parametrize(
     ("value", "expected"),
     [("0", 0), (" 7 ", 7), (7, 7), (None, None)],
@@ -20,12 +19,10 @@ BASE_URL = "https://apilist.tronscanapi.com"
 def test_sync_optional_count_accepts_integer_strings(value: object, expected: int | None) -> None:
     assert _optional_count(value, "total") == expected
 
-
 @pytest.mark.parametrize("value", ["invalid", "1.5", "-1", True, 1.5])
 def test_sync_optional_count_rejects_invalid_values(value: object) -> None:
     with pytest.raises(ValueError, match="invalid total"):
         _optional_count(value, "total")
-
 
 @pytest.mark.asyncio
 @respx.mock
@@ -64,7 +61,6 @@ async def test_sync_wallet_fetches_multiple_pages_and_advances_checkpoint() -> N
     assert inserted == 3
     assert route.call_count == 2
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_sync_completes_when_reported_total_reached_at_page_limit() -> None:
@@ -96,7 +92,6 @@ async def test_sync_completes_when_reported_total_reached_at_page_limit() -> Non
             )
     assert fetched == 2
     assert inserted == 2
-
 
 @pytest.mark.asyncio
 @respx.mock
@@ -131,7 +126,6 @@ async def test_incomplete_sync_does_not_advance_checkpoint() -> None:
             assert wallet is not None
             assert wallet.last_synced_at is None
 
-
 @pytest.mark.asyncio
 async def test_sync_wallet_rejects_naive_datetime() -> None:
     now = datetime.now(UTC)
@@ -145,7 +139,6 @@ async def test_sync_wallet_rejects_naive_datetime() -> None:
             now,
             10,
         )
-
 
 @pytest.mark.asyncio
 async def test_sync_wallet_rejects_reversed_range() -> None:
@@ -161,7 +154,6 @@ async def test_sync_wallet_rejects_reversed_range() -> None:
             10,
         )
 
-
 @pytest.mark.asyncio
 async def test_sync_wallet_rejects_page_size_above_configuration() -> None:
     now = datetime.now(UTC)
@@ -176,7 +168,6 @@ async def test_sync_wallet_rejects_page_size_above_configuration() -> None:
             now + timedelta(seconds=1),
             6,
         )
-
 
 @pytest.mark.asyncio
 @respx.mock
@@ -215,7 +206,6 @@ async def test_range_total_above_provider_window_is_split_into_smaller_ranges() 
     assert fetched == 2
     assert inserted == 2
     assert route.call_count == 3
-
 
 @pytest.mark.asyncio
 @respx.mock
@@ -279,7 +269,6 @@ async def test_malformed_transaction_does_not_advance_checkpoint() -> None:
             assert wallet is not None
             assert wallet.last_synced_at is None
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_non_object_transaction_does_not_advance_checkpoint() -> None:
@@ -306,7 +295,6 @@ async def test_non_object_transaction_does_not_advance_checkpoint() -> None:
             wallet = session.get(Wallet, ADDRESS)
             assert wallet is not None
             assert wallet.last_synced_at is None
-
 
 @pytest.mark.asyncio
 @respx.mock
@@ -386,7 +374,6 @@ async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
     assert inserted == 2
     assert route.call_count == 2
 
-
 @pytest.mark.asyncio
 async def test_sync_wallet_rejects_future_range() -> None:
     now = datetime.now(UTC)
@@ -400,7 +387,6 @@ async def test_sync_wallet_rejects_future_range() -> None:
             now + timedelta(minutes=1),
             10,
         )
-
 
 @pytest.mark.asyncio
 @respx.mock
