@@ -141,54 +141,54 @@ def export_wallet_csv(
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     headers = [
-            "record_type",
-            "timestamp_utc",
-            "source",
-            "asset_type",
-            "token_symbol",
-            "token_name",
-            "contract_address",
-            "token_id",
-            "decimals",
-            "direction",
-            "from_address",
-            "to_address",
-            "amount_raw",
-            "event_type",
-            "contract_type",
-            "contract_type_name",
-            "activity_category",
-            "method_name",
-            "execution_status",
-            "is_confirmed",
-            "is_reverted",
-            "operation_summary",
-            "tx_hash",
-            "validation_status",
-            "status_source",
-            "source_status",
-            "source_fetched",
-            "source_normalized",
-            "source_inserted",
-            "source_from_timestamp",
-            "source_to_timestamp",
-            "last_attempt_at",
-            "last_success_at",
-            "last_success_fetched",
-            "last_success_normalized",
-            "last_success_inserted",
-            "last_success_from_timestamp",
-            "last_success_to_timestamp",
-            "last_error_type",
-            "operation_amount_raw",
-            "operation_amount_unit",
-            "operation_resource",
-            "operation_owner_address",
-            "operation_receiver_address",
-            "operation_token_id",
-            "operation_lock",
-            "operation_lock_period_blocks",
-        ]
+        "record_type",
+        "timestamp_utc",
+        "source",
+        "asset_type",
+        "token_symbol",
+        "token_name",
+        "contract_address",
+        "token_id",
+        "decimals",
+        "direction",
+        "from_address",
+        "to_address",
+        "amount_raw",
+        "event_type",
+        "contract_type",
+        "contract_type_name",
+        "activity_category",
+        "method_name",
+        "execution_status",
+        "is_confirmed",
+        "is_reverted",
+        "operation_summary",
+        "tx_hash",
+        "validation_status",
+        "status_source",
+        "source_status",
+        "source_fetched",
+        "source_normalized",
+        "source_inserted",
+        "source_from_timestamp",
+        "source_to_timestamp",
+        "last_attempt_at",
+        "last_success_at",
+        "last_success_fetched",
+        "last_success_normalized",
+        "last_success_inserted",
+        "last_success_from_timestamp",
+        "last_success_to_timestamp",
+        "last_error_type",
+        "operation_amount_raw",
+        "operation_amount_unit",
+        "operation_resource",
+        "operation_owner_address",
+        "operation_receiver_address",
+        "operation_token_id",
+        "operation_lock",
+        "operation_lock_period_blocks",
+    ]
     writer.writerow(headers)
 
     def write_record(*values: object, **extra: object) -> None:
@@ -284,8 +284,7 @@ def export_wallet_csv(
                 operation_resource=operation_details.get("resource"),
                 operation_owner_address=operation_details.get("owner_address"),
                 operation_receiver_address=(
-                    operation_details.get("receiver_address")
-                    or transaction.to_address
+                    operation_details.get("receiver_address") or transaction.to_address
                     if activity.get("activity_category") == "staking"
                     else operation_details.get("receiver_address")
                 ),
@@ -394,11 +393,7 @@ def export_wallet_csv(
             None,
         )
         for event in events:
-            direction = (
-                "authorization"
-                if event.event_type == "Approval"
-                else "interaction"
-            )
+            direction = "authorization" if event.event_type == "Approval" else "interaction"
             write_record(
                 "contract_event",
                 event.block_timestamp.isoformat(),
@@ -445,8 +440,7 @@ def export_wallet_csv(
             dict(metadata_value) if isinstance(metadata_value, dict) else {"state": "not_recorded"}
         )
         if source == "contract_events" and (
-            settings.trongrid_api_key is None
-            or not settings.trongrid_api_key.get_secret_value()
+            settings.trongrid_api_key is None or not settings.trongrid_api_key.get_secret_value()
         ):
             metadata.update(
                 {
