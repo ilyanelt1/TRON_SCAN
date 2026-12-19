@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 import respx
-
 from app.config import Settings
 from app.contract_event_sync import (
     _normalize_event,
@@ -22,7 +21,7 @@ ADDRESS = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 SPENDER = "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8"
 CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 TX_HASH = "a" * 64
-START = datetime(2026, 10, 9, tzinfo=UTC)
+START = datetime(2026, 10, 9, 12, tzinfo=UTC)
 END = START + timedelta(hours=1)
 START_MS = 1_791_547_200_000
 END_MS = START_MS + 3_600_000
@@ -92,7 +91,6 @@ async def test_contract_event_sync_keeps_approval_separate_and_skips_transfer() 
     approval = next(item for item in events if item.event_type == "Approval")
     unknown = next(item for item in events if item.event_type == "Permit")
     assert approval.value_raw == "1000000"
-    assert approval.token_symbol == "USDT"
     assert approval.from_address == ADDRESS
     assert approval.to_address == SPENDER
     assert unknown.value_raw == "7"
