@@ -11,6 +11,7 @@ from app.sync_status import record_source_sync_status
 from app.tronscan import TronScanClient
 
 PROVIDER_MAX_OFFSET = 10_000
+MAX_TRANSACTION_RANGE_SPLITS = 128
 
 
 class _SplitTransactionRange(Exception):
@@ -69,13 +70,13 @@ def _validate_records(records: list[Any]) -> list[dict[str, object]]:
 
 
 async def _fetch_transaction_range(
-    session: Session,
     client: TronScanClient,
     settings: Settings,
     address: str,
     start_timestamp: int,
     end_timestamp: int,
     page_size: int,
+    split_budget: list[int],
 ) -> tuple[list[dict[str, object]], int]:
     """Fetch one verifiable time range, splitting it when TronScan pagination is unreliable."""
     page_count_limit = min(
@@ -138,6 +139,12 @@ async def _fetch_transaction_range(
             raise RuntimeError("sync page limit reached; narrow the requested time range")
 
     except _SplitTransactionRange:
+        split_budget[0] += 1
+        if split_budget[0] > MAX_TRANSACTION_RANGE_SPLITS:
+            raise RuntimeError(
+                "TronScan pagination stayed inconsistent after "
+                f"{MAX_TRANSACTION_RANGE_SPLITS} time-range splits"
+            )
         if start_timestamp >= end_timestamp:
             raise RuntimeError(
                 "TronScan pagination remained inconsistent in a 1 ms interval; "
@@ -146,22 +153,22 @@ async def _fetch_transaction_range(
 
         midpoint = (start_timestamp + end_timestamp) // 2
         left = await _fetch_transaction_range(
-            session,
             client,
             settings,
             address,
             start_timestamp,
             midpoint,
             page_size,
+            split_budget,
         )
         right = await _fetch_transaction_range(
-            session,
             client,
             settings,
             address,
             midpoint + 1,
             end_timestamp,
             page_size,
+            split_budget,
         )
         return left[0] + right[0], left[1] + right[1]
 
@@ -200,13 +207,13 @@ async def sync_wallet(
     )
     try:
         normalized, provider_records = await _fetch_transaction_range(
-            session,
             client,
             settings,
             address,
             start_timestamp,
             end_timestamp,
             page_size,
+            [0],
         )
         fetched = len(normalized)
         inserted = save_transactions(session, address, normalized)
