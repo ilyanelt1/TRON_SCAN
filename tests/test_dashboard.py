@@ -49,3 +49,14 @@ def test_dashboard_displays_top_level_transaction_activity_separately() -> None:
     assert "activity_category" in response.text
     assert '"/transactions?" + transactionParams.toString()' in response.text
     assert "Последние операции" in response.text
+
+
+def test_dashboard_displays_decoded_operation_parameters_separately() -> None:
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert "Параметры операции" in response.text
+    assert "transaction.operation_summary" in response.text
+    assert "transaction.operation_details" in response.text
+    assert "Параметры недоступны" in response.text
+    assert "empty.colSpan = 7" in response.text

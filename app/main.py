@@ -149,7 +149,7 @@ def wallet_transactions(
             TransactionResponse.model_validate(
                 {
                     **TransactionResponse.model_validate(record).model_dump(),
-                    **describe_transaction(record.raw_data),
+                    **describe_transaction(record.raw_data, record.details_data),
                 }
             )
             for record in records

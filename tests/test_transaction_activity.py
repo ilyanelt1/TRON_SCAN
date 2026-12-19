@@ -27,6 +27,9 @@ def test_describes_common_transfer_and_contract_types() -> None:
         "execution_status": "SUCCESS",
         "is_confirmed": True,
         "is_reverted": False,
+        "operation_details": None,
+        "operation_summary": None,
+        "parameter_source": None,
     }
 
 
@@ -65,4 +68,201 @@ def test_preserves_unknown_and_malformed_contract_types() -> None:
         "execution_status": None,
         "is_confirmed": None,
         "is_reverted": None,
+        "operation_details": None,
+        "operation_summary": None,
+        "parameter_source": None,
     }
+
+
+def test_decodes_stake_2_delegate_resource_from_fullnode_payload() -> None:
+    result = describe_transaction(
+        {
+            "contractType": 57,
+            "contract": [
+                {
+                    "type": "DelegateResourceContract",
+                    "parameter": {
+                        "value": {
+                            "owner_address": "Towner",
+                            "receiver_address": "Treceiver",
+                            "balance": 2500000,
+                            "resource": 1,
+                            "lock": True,
+                            "lock_period": 86400,
+                        }
+                    },
+                }
+            ],
+        }
+    )
+
+    assert result["contract_type_name"] == "DelegateResourceContract"
+    assert result["activity_category"] == "staking"
+    assert result["parameter_source"] == "transaction_list"
+    assert result["operation_details"] == {
+        "owner_address": "Towner",
+        "receiver_address": "Treceiver",
+        "resource": "ENERGY",
+        "amount_raw": "2500000",
+        "amount_unit": "SUN",
+        "amount_field": "balance",
+        "lock": True,
+        "lock_period_blocks": 86400,
+    }
+    assert result["operation_summary"] == (
+        "Делегирование 2500000 SUN (ENERGY) → Treceiver, срок 86400 блоков"
+    )
+
+
+def test_decodes_vote_witness_contract_and_vote_targets() -> None:
+    result = describe_transaction(
+        {
+            "contractType": 4,
+            "contractData": {
+                "owner_address": "Towner",
+                "votes": [
+                    {"vote_address": "TWitness1", "vote_count": 3},
+                    {"vote_address": "TWitness2", "vote_count": 7},
+                ],
+            },
+        }
+    )
+
+    assert result["activity_category"] == "governance"
+    assert result["parameter_source"] == "transaction_list"
+    assert result["operation_details"] == {
+        "owner_address": "Towner",
+        "votes": [
+            {"address": "TWitness1", "count": 3},
+            {"address": "TWitness2", "count": 7},
+        ],
+        "vote_count": 10,
+    }
+    assert result["operation_summary"] == "Голосование: 10 голосов"
+
+
+def test_decodes_freeze_balance_v1_from_cached_transaction_details() -> None:
+    result = describe_transaction(
+        {"contractType": 11},
+        {
+            "raw_data": {
+                "contract": [
+                    {
+                        "type": "FreezeBalanceContract",
+                        "parameter": {
+                            "value": {
+                                "owner_address": "Towner",
+                                "frozen_balance": 7500000,
+                                "frozen_duration": 3,
+                                "resource": 0,
+                            }
+                        },
+                    }
+                ]
+            }
+        },
+    )
+
+    assert result["parameter_source"] == "transaction_details"
+    assert result["operation_details"] == {
+        "owner_address": "Towner",
+        "resource": "BANDWIDTH",
+        "amount_raw": "7500000",
+        "amount_unit": "SUN",
+        "amount_field": "frozen_balance",
+        "duration_days": 3,
+    }
+    assert result["operation_summary"] == "Заморозка 7500000 SUN, ресурс BANDWIDTH, 3 дн."
+
+
+def test_decodes_permission_update_without_exposing_raw_keys() -> None:
+    result = describe_transaction(
+        {
+            "contractType": 46,
+            "contractData": {
+                "owner_address": "Towner",
+                "owner_permission": {
+                    "id": 0,
+                    "type": "Owner",
+                    "permission_name": "owner",
+                    "threshold": 2,
+                    "keys": [
+                        {"address": "Tkey1", "weight": 1},
+                        {"address": "Tkey2", "weight": 1},
+                    ],
+                },
+                "active_permission": [
+                    {
+                        "id": 2,
+                        "type": "Active",
+                        "threshold": 1,
+                        "keys": [{"address": "Tkey3", "weight": 1}],
+                    }
+                ],
+            },
+        }
+    )
+
+    assert result["operation_details"] == {
+        "owner_address": "Towner",
+        "owner_permission": {
+            "key_count": 2,
+            "id": 0,
+            "threshold": 2,
+            "type": "Owner",
+            "name": "owner",
+        },
+        "active_permissions": [{"key_count": 1, "id": 2, "threshold": 1, "type": "Active"}],
+    }
+    assert result["operation_summary"] == "Изменение разрешений аккаунта"
+    assert "Tkey1" not in str(result["operation_details"])
+
+
+def test_unknown_contract_type_remains_visible_without_decoded_parameters() -> None:
+    result = describe_transaction(
+        {
+            "contractType": 999,
+            "contract": [
+                {
+                    "type": "FutureContract",
+                    "parameter": {"value": {"some_future_field": "preserve raw only"}},
+                }
+            ],
+        }
+    )
+
+    assert result["contract_type_name"] == "FutureContract"
+    assert result["activity_category"] == "unknown"
+    assert result["operation_details"] is None
+    assert result["operation_summary"] is None
+
+
+def test_decodes_governance_proposal_approval_and_revocation() -> None:
+    approved = describe_transaction(
+        {
+            "contractType": 17,
+            "contractData": {
+                "proposal_id": 12,
+                "is_add_approval": True,
+            },
+        }
+    )
+    revoked = describe_transaction(
+        {
+            "contractType": 17,
+            "contractData": {
+                "proposal_id": 12,
+                "is_add_approval": False,
+            },
+        }
+    )
+    unspecified = describe_transaction(
+        {
+            "contractType": 17,
+            "contractData": {"proposal_id": 12},
+        }
+    )
+
+    assert approved["operation_summary"] == "Подтверждение proposal 12"
+    assert revoked["operation_summary"] == "Отзыв подтверждения proposal 12"
+    assert unspecified["operation_summary"] == "Изменение подтверждения proposal 12"

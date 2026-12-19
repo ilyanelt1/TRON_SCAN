@@ -28,6 +28,9 @@ class TransactionResponse(BaseModel):
     execution_status: str | None = None
     is_confirmed: bool | None = None
     is_reverted: bool | None = None
+    operation_details: dict[str, object] | None = None
+    operation_summary: str | None = None
+    parameter_source: str | None = None
 
 
 class TransactionListResponse(BaseModel):
