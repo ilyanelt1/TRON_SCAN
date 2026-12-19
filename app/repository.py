@@ -188,17 +188,13 @@ def save_contract_events(
             statement = (
                 pg_insert(WalletContractEvent)
                 .values(**record)
-                .on_conflict_do_nothing(
-                    index_elements=["wallet_address", "source", "event_key"]
-                )
+                .on_conflict_do_nothing(index_elements=["wallet_address", "source", "event_key"])
             )
         elif dialect == "sqlite":
             statement = (
                 sqlite_insert(WalletContractEvent)
                 .values(**record)
-                .on_conflict_do_nothing(
-                    index_elements=["wallet_address", "source", "event_key"]
-                )
+                .on_conflict_do_nothing(index_elements=["wallet_address", "source", "event_key"])
             )
         else:
             raise RuntimeError(f"unsupported database dialect: {dialect}")
