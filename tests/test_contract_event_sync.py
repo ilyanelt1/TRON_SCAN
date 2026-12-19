@@ -5,7 +5,14 @@ import pytest
 import respx
 
 from app.config import Settings
-from app.contract_event_sync import sync_wallet_contract_events
+from app.contract_event_sync import (
+    _normalize_event,
+    _optional_decimals,
+    _optional_raw_value,
+    _required_string,
+    _required_timestamp,
+    sync_wallet_contract_events,
+)
 from app.database import SessionLocal
 from app.models import Wallet, WalletContractEvent, WalletTransfer
 from app.trongrid import TronGridClient, TronGridError
@@ -250,3 +257,96 @@ async def test_contract_event_sync_deduplicates_repeated_provider_event_id() -> 
 
     assert result == (2, 1)
     assert event_count == 1
+
+
+def test_contract_event_normalization_helpers_validate_provider_values() -> None:
+    assert _required_string({"value": "  TX  "}, "value", 0) == "TX"
+    with pytest.raises(ValueError, match="valid value"):
+        _required_string({"value": " "}, "value", 0)
+
+    assert _required_timestamp({"block_timestamp": START_MS}, 0) == START
+    with pytest.raises(ValueError, match="block_timestamp"):
+        _required_timestamp({"block_timestamp": True}, 0)
+    with pytest.raises(ValueError, match="invalid block_timestamp"):
+        _required_timestamp({"block_timestamp": 10**30}, 0)
+
+    assert _optional_decimals({"decimals": 6}) == 6
+    assert _optional_decimals({"decimals": "18"}) == 18
+    assert _optional_decimals({"decimals": True}) is None
+    assert _optional_decimals({"decimals": "unknown"}) is None
+
+    assert _optional_raw_value({}, "Permit", 0) is None
+    assert _optional_raw_value({"value": "0"}, "Approval", 0) == "0"
+    with pytest.raises(ValueError, match="valid value"):
+        _optional_raw_value({}, "Approval", 0)
+    with pytest.raises(ValueError, match="valid value"):
+        _optional_raw_value({"value": True}, "Permit", 0)
+    with pytest.raises(ValueError, match="valid value"):
+        _optional_raw_value({"value": "-1"}, "Approval", 0)
+
+
+def test_contract_event_normalization_skips_transfers_and_unsuccessful_records() -> None:
+    counts: dict[str, int] = {}
+    assert _normalize_event({"type": "Transfer"}, 0, counts) is None
+    failed = event_record("Approval")
+    failed["success"] = False
+    assert _normalize_event(failed, 1, counts) is None
+
+
+def test_contract_event_normalization_rejects_malformed_approval_payloads() -> None:
+    counts: dict[str, int] = {}
+    with pytest.raises(ValueError, match="block_timestamp"):
+        _normalize_event({"type": "Approval", "transaction_id": TX_HASH}, 0, counts)
+
+    malformed_token = event_record("Approval")
+    malformed_token["token_info"] = []
+    with pytest.raises(ValueError, match="token_info"):
+        _normalize_event(malformed_token, 1, counts)
+
+    malformed_symbol = event_record("Approval")
+    malformed_symbol["token_info"] = {"address": CONTRACT, "symbol": 1}
+    with pytest.raises(ValueError, match="token symbol"):
+        _normalize_event(malformed_symbol, 2, counts)
+
+    malformed_name = event_record("Approval")
+    malformed_name["token_info"] = {"address": CONTRACT, "name": 1}
+    with pytest.raises(ValueError, match="token name"):
+        _normalize_event(malformed_name, 3, counts)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_contract_event_sync_page_limit_does_not_advance_checkpoint() -> None:
+    respx.get(f"{BASE_URL}/v1/accounts/{ADDRESS}/transactions/trc20").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "success": True,
+                "data": [event_record("Approval")],
+                "meta": {"fingerprint": "page-two"},
+            },
+        )
+    )
+    settings = Settings(
+        trongrid_api_key="test-key",
+        trongrid_page_size=1,
+        max_sync_pages=1,
+    )
+
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with SessionLocal() as session:
+            with pytest.raises(RuntimeError, match="page limit reached"):
+                await sync_wallet_contract_events(
+                    session,
+                    TronGridClient(settings, http_client),
+                    settings,
+                    ADDRESS,
+                    START,
+                    END,
+                )
+            wallet = session.get(Wallet, ADDRESS)
+            event_count = session.query(WalletContractEvent).count()
+
+    assert event_count == 1
+    assert wallet is not None
+    assert wallet.contract_events_synced_at is None
