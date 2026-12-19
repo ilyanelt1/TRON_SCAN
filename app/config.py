@@ -9,6 +9,9 @@ class Settings(BaseSettings):
 
     api_base_url: str = "https://apilist.tronscanapi.com"
     api_key: SecretStr | None = None
+    trongrid_api_base_url: str = "https://api.trongrid.io"
+    trongrid_api_key: SecretStr | None = None
+    trongrid_page_size: int = 200
     request_timeout_seconds: float = 15.0
     request_max_retries: int = 2
     retry_backoff_seconds: float = 0.25
@@ -22,6 +25,18 @@ class Settings(BaseSettings):
     @classmethod
     def normalize_api_base_url(cls, value: str) -> str:
         return value.rstrip("/")
+
+    @field_validator("trongrid_api_base_url")
+    @classmethod
+    def normalize_trongrid_api_base_url(cls, value: str) -> str:
+        return value.rstrip("/")
+
+    @field_validator("trongrid_page_size")
+    @classmethod
+    def validate_trongrid_page_size(cls, value: int) -> int:
+        if value < 1 or value > 200:
+            raise ValueError("TronGrid page size must be between 1 and 200")
+        return value
 
     @field_validator("request_timeout_seconds")
     @classmethod
