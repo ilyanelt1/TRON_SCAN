@@ -1,4 +1,3 @@
-import logging
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from typing import Any
@@ -11,7 +10,6 @@ from app.status import is_confirmed_successful
 from app.tronscan import TronScanClient
 
 PROVIDER_MAX_OFFSET = 10_000
-logger = logging.getLogger(__name__)
 
 
 def _optional_count(value: object, field_name: str) -> int | None:
