@@ -29,6 +29,12 @@ def mock_empty_transfer_endpoints() -> None:
             json={"token_transfers": [], "total": 0, "rangeTotal": 0},
         )
     )
+    respx.get(f"{BASE_URL}/api/token_trc1155/transfers").mock(
+        return_value=httpx.Response(
+            200,
+            json={"token_transfers": [], "total": 0, "rangeTotal": 0},
+        )
+    )
     respx.get(f"{BASE_URL}/api/internal-transaction").mock(
         return_value=httpx.Response(200, json={"data": [], "total": 0, "rangeTotal": 0})
     )
