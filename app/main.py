@@ -160,7 +160,10 @@ def export_wallet_csv(
             "status_source",
             "source_status",
             "source_fetched",
+            "source_normalized",
             "source_inserted",
+            "source_from_timestamp",
+            "source_to_timestamp",
             "last_attempt_at",
             "last_success_at",
             "last_error_type",
@@ -387,13 +390,9 @@ def export_wallet_csv(
         )
         for event in events:
             direction = (
-                "self"
-                if event.from_address == address and event.to_address == address
-                else "in"
-                if event.to_address == address
-                else "out"
-                if event.from_address == address
-                else "other"
+                "authorization"
+                if event.event_type == "Approval"
+                else "interaction"
             )
             write_record(
                 "contract_event",
@@ -419,6 +418,8 @@ def export_wallet_csv(
                 "",
                 "",
                 event.tx_hash,
+                validation_status="accepted_by_event_importer",
+                status_source="trongrid_event",
             )
         offset += len(events)
         if not events or offset >= total:
@@ -436,22 +437,31 @@ def export_wallet_csv(
     ):
         metadata = source_statuses.get(source)
         if not isinstance(metadata, dict):
-            state = (
-                "disabled_missing_api_key"
-                if source == "contract_events"
-                and (
-                    settings.trongrid_api_key is None
-                    or not settings.trongrid_api_key.get_secret_value()
-                )
-                else "not_synced"
-            )
-            metadata = {"state": state}
+            metadata = {"state": "not_synced"}
+        else:
+            metadata = dict(metadata)
+        if source == "contract_events" and (
+            settings.trongrid_api_key is None
+            or not settings.trongrid_api_key.get_secret_value()
+        ):
+            metadata["state"] = "disabled_missing_api_key"
         write_record(
             "sync_status",
             source=source,
             source_status=metadata.get("state"),
             source_fetched=metadata.get("fetched"),
+            source_normalized=metadata.get("normalized"),
             source_inserted=metadata.get("inserted"),
+            source_from_timestamp=(
+                datetime.fromtimestamp(metadata["from_timestamp"] / 1000, tz=UTC).isoformat()
+                if isinstance(metadata.get("from_timestamp"), (int, float))
+                else None
+            ),
+            source_to_timestamp=(
+                datetime.fromtimestamp(metadata["to_timestamp"] / 1000, tz=UTC).isoformat()
+                if isinstance(metadata.get("to_timestamp"), (int, float))
+                else None
+            ),
             last_attempt_at=metadata.get("last_attempt_at"),
             last_success_at=metadata.get("last_success_at"),
             last_error_type=metadata.get("last_error_type"),
@@ -517,8 +527,13 @@ def wallet_sync_status(
             settings.trongrid_api_key is None
             or not settings.trongrid_api_key.get_secret_value()
         ):
-            sources[source] = {"state": "disabled_missing_api_key"}
-        else:
+            previous = sources.get(source)
+            sources[source] = (
+                {**previous, "state": "disabled_missing_api_key"}
+                if isinstance(previous, dict)
+                else {"state": "disabled_missing_api_key"}
+            )
+        elif source not in sources:
             sources[source] = {"state": "not_synced"}
 
     return {
