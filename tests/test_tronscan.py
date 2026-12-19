@@ -199,7 +199,6 @@ async def test_get_json_retries_transport_error() -> None:
     assert route.call_count == 2
 
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_get_trc1155_transfers_uses_related_address_and_confirmed_filter() -> None:
