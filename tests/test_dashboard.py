@@ -24,7 +24,6 @@ def test_dashboard_validates_date_range_and_serializes_requests() -> None:
     assert r"\n        cell(row, asset.amounts_complete" not in response.text
 
 
-
 def test_dashboard_displays_source_filter_and_activity_categories() -> None:
     response = client.get("/dashboard")
 
