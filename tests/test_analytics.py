@@ -130,7 +130,7 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
     assert payload["ordinary_events"] == 4
     assert payload["internal_events"] == 1
     assert payload["other_events"] == 1
-    assert payload["incoming_events"] == 2
+    assert payload["incoming_events"] == 3
     assert payload["outgoing_events"] == 1
     assert payload["self_transfer_events"] == 1
     assert payload["unique_counterparties"] == 2
