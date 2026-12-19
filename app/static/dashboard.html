@@ -18,6 +18,19 @@
     button { border: 0; border-radius: 8px; padding: 11px 16px; background: #79a7f5; color: #0c1726; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .6; cursor: wait; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 14px; }
+    .actions .button-export {
+      min-width: 188px;
+      min-height: 46px;
+      padding: 13px 20px;
+      border: 1px solid #a6c2f4;
+      background: #8fb4f7;
+      font-size: 14px;
+      letter-spacing: .01em;
+      box-shadow: inset 0 1px rgba(255, 255, 255, .16), 0 3px 10px rgba(7, 18, 34, .18);
+    }
+    .actions .button-export:hover:not(:disabled) { background: #9bbdf7; }
+    .actions .button-export:focus-visible { outline: 2px solid #c9dcff; outline-offset: 3px; }
+    .button-export .button-icon { margin-right: 7px; font-size: 18px; font-weight: 800; vertical-align: -1px; }
     .metric { padding: 16px; border-radius: 10px; background: #101a26; }
     .metric strong { display: block; font-size: 25px; margin-top: 5px; }
     .muted { color: #91a1b4; font-size: 13px; }
@@ -68,6 +81,7 @@
       <button id="track">Добавить кошелёк</button>
       <button id="sync">Синхронизировать</button>
       <button id="refresh">Обновить аналитику</button>
+      <button id="export" class="button-export" type="button"><span class="button-icon" aria-hidden="true">↓</span>Экспорт CSV</button>
       <a href="/docs" class="muted" style="align-self:center">API docs</a>
     </div>
     <p id="status" role="status"></p>
@@ -210,6 +224,16 @@
     item.textContent = value == null ? "—" : String(value);
     if (className) item.className = className;
     row.appendChild(item);
+  }
+
+  async function exportWallet() {
+    const address = wallet();
+    if (!address) throw new Error("Укажи публичный адрес кошелька.");
+    const suffix = queryPeriod();
+    const url = "/api/v1/wallets/" + encodeURIComponent(address) + "/export.csv" +
+      (suffix ? "?" + suffix : "");
+    setStatus("Подготавливаем CSV-экспорт...");
+    window.location.assign(url);
   }
 
   async function refreshData(showStatus = true) {
@@ -400,7 +424,7 @@
   }
 
   async function run(_buttonId, action) {
-    const buttons = ["track", "sync", "refresh"].map(byId);
+    const buttons = ["track", "sync", "refresh", "export"].map(byId);
     buttons.forEach((button) => { button.disabled = true; });
     byId("status").setAttribute("aria-busy", "true");
     setStatus("Выполняется запрос...");
@@ -417,6 +441,7 @@
   byId("track").addEventListener("click", () => run("track", trackWallet));
   byId("sync").addEventListener("click", () => run("sync", syncWallet));
   byId("refresh").addEventListener("click", () => run("refresh", refreshData));
+  byId("export").addEventListener("click", () => run("export", exportWallet));
   byId("source").addEventListener("change", () => run("refresh", refreshData));
   byId("contract-event-type").addEventListener("change", () => run("refresh", refreshData));
 
