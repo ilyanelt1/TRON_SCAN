@@ -166,6 +166,11 @@ def export_wallet_csv(
             "source_to_timestamp",
             "last_attempt_at",
             "last_success_at",
+            "last_success_fetched",
+            "last_success_normalized",
+            "last_success_inserted",
+            "last_success_from_timestamp",
+            "last_success_to_timestamp",
             "last_error_type",
             "operation_amount_raw",
             "operation_amount_unit",
@@ -464,6 +469,25 @@ def export_wallet_csv(
             ),
             last_attempt_at=metadata.get("last_attempt_at"),
             last_success_at=metadata.get("last_success_at"),
+            last_success_fetched=metadata.get("last_success_fetched"),
+            last_success_normalized=metadata.get("last_success_normalized"),
+            last_success_inserted=metadata.get("last_success_inserted"),
+            last_success_from_timestamp=(
+                datetime.fromtimestamp(
+                    metadata["last_success_from_timestamp"] / 1000,
+                    tz=UTC,
+                ).isoformat()
+                if isinstance(metadata.get("last_success_from_timestamp"), (int, float))
+                else None
+            ),
+            last_success_to_timestamp=(
+                datetime.fromtimestamp(
+                    metadata["last_success_to_timestamp"] / 1000,
+                    tz=UTC,
+                ).isoformat()
+                if isinstance(metadata.get("last_success_to_timestamp"), (int, float))
+                else None
+            ),
             last_error_type=metadata.get("last_error_type"),
             validation_status="source_checkpoint",
         )
