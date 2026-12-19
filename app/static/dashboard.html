@@ -93,6 +93,17 @@
   </section>
 
   <section class="panel">
+    <h2>Все on-chain транзакции</h2>
+    <p class="muted">Верхнеуровневые операции блокчейна. События переводов и internal-операции показаны отдельно ниже и не суммируются повторно.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Время (UTC)</th><th>Тип транзакции</th><th>Категория</th><th>Контракт / метод</th><th>Результат</th><th>Tx hash</th></tr></thead>
+        <tbody id="transactions"><tr><td colspan="6" class="muted">Нет данных</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
     <h2>Последние операции</h2>
     <div class="table-wrap">
       <table>
@@ -185,11 +196,14 @@
     const separator = suffix ? "?" + suffix : "";
     const transferParams = new URLSearchParams(suffix);
     transferParams.set("limit", "50");
+    const transactionParams = new URLSearchParams(suffix);
+    transactionParams.set("limit", "50");
     const source = byId("source").value;
     if (source) transferParams.set("source", source);
-    const [analytics, transfers] = await Promise.all([
+    const [analytics, transfers, transactions] = await Promise.all([
       api("/api/v1/wallets/" + encodeURIComponent(address) + "/analytics" + separator),
-      api("/api/v1/wallets/" + encodeURIComponent(address) + "/transfers?" + transferParams.toString())
+      api("/api/v1/wallets/" + encodeURIComponent(address) + "/transfers?" + transferParams.toString()),
+      api("/api/v1/wallets/" + encodeURIComponent(address) + "/transactions?" + transactionParams.toString())
     ]);
 
     byId("metrics").replaceChildren();
@@ -233,6 +247,57 @@
         cell(row, asset.decimals);
         cell(row, asset.incoming_events + asset.outgoing_events + asset.self_transfer_events);
         cell(row, asset.amounts_complete ? "Полные" : "Неполные");
+      });
+    }
+
+    const transactionBody = byId("transactions");
+    transactionBody.replaceChildren();
+    if (!transactions.transactions.length) {
+      const row = transactionBody.insertRow();
+      const empty = document.createElement("td");
+      empty.colSpan = 6;
+      empty.className = "muted";
+      empty.textContent = "Нет транзакций за выбранный период";
+      row.appendChild(empty);
+    } else {
+      const categoryLabels = {
+        account: "Аккаунт",
+        transfer: "Перевод",
+        token: "Токен",
+        governance: "Голосование / управление",
+        staking: "Стейкинг / ресурсы",
+        rewards: "Награды",
+        contract: "Смарт-контракт",
+        contract_query: "Запрос контракта",
+        contract_management: "Настройки контракта",
+        permissions: "Разрешения",
+        exchange: "Обмен",
+        market: "Маркет",
+        deprecated: "Устаревший тип",
+        unknown: "Неизвестный тип"
+      };
+      transactions.transactions.forEach((transaction) => {
+        const row = transactionBody.insertRow();
+        cell(row, new Date(transaction.block_timestamp).toISOString());
+        cell(row, transaction.contract_type_name || "Тип не определён");
+        cell(row, categoryLabels[transaction.activity_category] || transaction.activity_category);
+        const target = [transaction.contract_address, transaction.method_name]
+          .filter(Boolean).join(" / ");
+        cell(row, target || "—");
+        const status = transaction.is_reverted === true
+          ? "REVERT"
+          : transaction.is_confirmed === false
+            ? "Не подтверждена"
+            : transaction.execution_status || "—";
+        cell(row, status);
+        const hashCell = document.createElement("td");
+        const link = document.createElement("a");
+        link.href = "https://tronscan.org/#/transaction/" + encodeURIComponent(transaction.tx_hash);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = transaction.tx_hash;
+        hashCell.appendChild(link);
+        row.appendChild(hashCell);
       });
     }
 
