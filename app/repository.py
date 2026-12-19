@@ -247,7 +247,7 @@ def query_wallet_analytics(
     )
 
     assets: dict[
-        tuple[str, str | None, str | None, str | None, str | None, int | None],
+        tuple[str, str, str | None, str | None, str | None, str | None, int | None],
         dict[str, Any],
     ] = {}
     counterparties: dict[str, dict[str, int]] = {}
@@ -295,6 +295,7 @@ def query_wallet_analytics(
         is_self_transfer = transfer.from_address == address and transfer.to_address == address
 
         key = (
+            source,
             transfer.asset_type,
             transfer.contract_address,
             transfer.token_id,
@@ -305,6 +306,8 @@ def query_wallet_analytics(
         asset = assets.setdefault(
             key,
             {
+                "source": source,
+                "source_category": category,
                 "asset_type": transfer.asset_type,
                 "contract_address": transfer.contract_address,
                 "token_id": transfer.token_id,
@@ -376,6 +379,7 @@ def query_wallet_analytics(
     asset_rows = sorted(
         assets.values(),
         key=lambda item: (
+            str(item["source"]),
             str(item["asset_type"]),
             str(item["token_symbol"] or ""),
             str(item["contract_address"] or ""),
