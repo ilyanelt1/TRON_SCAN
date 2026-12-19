@@ -39,17 +39,28 @@ def record_source_sync_status(
     if to_timestamp is not None:
         entry["to_timestamp"] = to_timestamp
 
-    if state == "success":
+    if state == "running":
+        entry.update({"fetched": None, "normalized": None, "inserted": None})
+    elif state == "success":
+        successful_fetched = fetched or 0
+        successful_normalized = normalized if normalized is not None else successful_fetched
+        successful_inserted = inserted or 0
         entry.update(
             {
                 "last_success_at": now,
-                "fetched": fetched or 0,
-                "normalized": normalized if normalized is not None else fetched or 0,
-                "inserted": inserted or 0,
+                "last_success_fetched": successful_fetched,
+                "last_success_normalized": successful_normalized,
+                "last_success_inserted": successful_inserted,
+                "last_success_from_timestamp": from_timestamp,
+                "last_success_to_timestamp": to_timestamp,
+                "fetched": successful_fetched,
+                "normalized": successful_normalized,
+                "inserted": successful_inserted,
             }
         )
         entry.pop("last_error_type", None)
     elif state == "failed":
+        entry.update({"fetched": None, "normalized": None, "inserted": None})
         entry["last_error_type"] = type(error).__name__ if error is not None else "UnknownError"
 
     statuses[source] = entry
