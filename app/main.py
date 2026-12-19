@@ -11,11 +11,10 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models import Wallet
-
 from app.config import get_settings
 from app.contract_event_sync import sync_wallet_contract_events
 from app.database import get_db
+from app.models import Wallet
 from app.repository import (
     get_transaction,
     list_wallets,
@@ -90,6 +89,15 @@ def wallet_analytics(
     validate_tron_address(address)
     analytics = query_wallet_analytics(session, address, start, end)
     return WalletAnalyticsResponse.model_validate(analytics)
+
+
+def _csv_status_flag(record: dict[str, object], key: str) -> bool | None:
+    value = record.get(key)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    return None
 
 
 def _csv_cell(value: object) -> str:
@@ -313,14 +321,6 @@ def export_wallet_csv(
             )
             raw_status = transfer.raw_data
 
-            def status_flag(key: str) -> bool | None:
-                value = raw_status.get(key)
-                if isinstance(value, bool):
-                    return value
-                if isinstance(value, int) and value in (0, 1):
-                    return bool(value)
-                return None
-
             execution_status = next(
                 (
                     raw_status.get(key)
@@ -329,10 +329,10 @@ def export_wallet_csv(
                 ),
                 None,
             )
-            is_reverted = status_flag("revert")
+            is_reverted = _csv_status_flag(raw_status, "revert")
             if execution_status is None and is_reverted is True:
                 execution_status = "REVERT"
-            is_confirmed = status_flag("confirmed")
+            is_confirmed = _csv_status_flag(raw_status, "confirmed")
             has_provider_status = any(
                 key in raw_status
                 for key in (
