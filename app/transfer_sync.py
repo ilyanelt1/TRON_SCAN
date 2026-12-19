@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.repository import mark_transfers_synced, save_transfers, track_wallet
 from app.status import is_confirmed_successful
+from app.sync_status import record_source_sync_status
 from app.tronscan import TronScanClient
 
 PROVIDER_MAX_OFFSET = 10_000
@@ -299,8 +300,6 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
     value_info_list = record.get("valueInfoList")
     if not isinstance(value_info_list, list):
         raise ValueError("TronScan internal transaction has no valid valueInfoList")
-    if not value_info_list:
-        return []
 
     base_hash = _optional_string(record, "internal_hash")
     if base_hash is None:
@@ -314,6 +313,34 @@ def _expand_internal_record(record: dict[str, Any]) -> list[dict[str, Any]]:
         )
 
     original_token_list = _nested_dict(record, "token_list")
+    if not value_info_list:
+        # Some provider variants return an empty valueInfoList even though the
+        # canonical token_list.call_value contains a non-zero internal value.
+        token_info = _nested_dict(original_token_list, "tokenInfo")
+        call_value = original_token_list.get("call_value", record.get("call_value"))
+        if not token_info or isinstance(call_value, bool) or not isinstance(call_value, (int, str)):
+            return []
+        try:
+            if int(str(call_value)) <= 0:
+                return []
+        except ValueError as exc:
+            raise ValueError("TronScan internal transaction has invalid call_value") from exc
+        token_id = (
+            _optional_string(original_token_list, "token_id")
+            or _optional_string(record, "token_id")
+            or _optional_string(token_info, "tokenId")
+        )
+        expanded_record = dict(record)
+        expanded_record["internal_event_id"] = f"{base_hash}:token_list"
+        expanded_record["token_id"] = token_id
+        expanded_record["token_list"] = {
+            "token_id": token_id,
+            "call_value": call_value,
+            "tokenInfo": token_info,
+        }
+        expanded_record["selected_value_info"] = None
+        return [expanded_record]
+
     expanded: list[dict[str, Any]] = []
     for index, value_info in enumerate(value_info_list):
         if not isinstance(value_info, dict):
@@ -486,16 +513,47 @@ async def sync_wallet_transfers(
     fetched = 0
     inserted = 0
     for source, fetcher, records_key in sources:
-        source_fetched, source_inserted = await _sync_source(
+        record_source_sync_status(
             session,
             address,
-            start_timestamp,
-            end_timestamp,
-            page_size,
-            settings.max_sync_pages,
             source,
-            fetcher,
-            records_key,
+            "running",
+            from_timestamp=start_timestamp,
+            to_timestamp=end_timestamp,
+        )
+        try:
+            source_fetched, source_inserted = await _sync_source(
+                session,
+                address,
+                start_timestamp,
+                end_timestamp,
+                page_size,
+                settings.max_sync_pages,
+                source,
+                fetcher,
+                records_key,
+            )
+        except Exception as exc:
+            session.rollback()
+            record_source_sync_status(
+                session,
+                address,
+                source,
+                "failed",
+                from_timestamp=start_timestamp,
+                to_timestamp=end_timestamp,
+                error=exc,
+            )
+            raise
+        record_source_sync_status(
+            session,
+            address,
+            source,
+            "success",
+            from_timestamp=start_timestamp,
+            to_timestamp=end_timestamp,
+            fetched=source_fetched,
+            inserted=source_inserted,
         )
         fetched += source_fetched
         inserted += source_inserted
