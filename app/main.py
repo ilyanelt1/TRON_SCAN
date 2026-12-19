@@ -321,7 +321,6 @@ def wallet_transfers(
     )
 
 
-
 @app.get(
     "/api/v1/wallets/{address}/activity-events",
     response_model=WalletActivityEventListResponse,
