@@ -164,7 +164,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                 "rangeTotal": 3,
                 "token_transfers": [
                     {
-                        "transaction_id": "9999999999999999999999999999999999999999999999999999999999999999",
+                        "transaction_id": "9" * 64,
                         "block_ts": 1791547203000,
                         "from_address": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
                         "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
@@ -187,7 +187,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         }
                     },
                     {
-                        "transaction_id": "8888888888888888888888888888888888888888888888888888888888888888",
+                        "transaction_id": "8" * 64,
                         "block_ts": 1791547203100,
                         "from_address": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
                         "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
@@ -210,7 +210,7 @@ async def test_sync_wallet_transfers_ingests_all_supported_sources() -> None:
                         }
                     },
                     {
-                        "transaction_id": "7777777777777777777777777777777777777777777777777777777777777777",
+                        "transaction_id": "7" * 64,
                         "block_ts": 1791547203200,
                         "from_address": "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
                         "to_address": "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8",
