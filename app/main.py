@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.contract_event_sync import sync_wallet_contract_events
 from app.database import get_db
 from app.repository import (
     get_transaction,
@@ -33,7 +34,6 @@ from app.schemas import (
     WalletAnalyticsResponse,
     WalletTrackResponse,
 )
-from app.contract_event_sync import sync_wallet_contract_events
 from app.sync import sync_wallet
 from app.sync_lock import SyncAlreadyRunning, wallet_sync_lock
 from app.transaction_activity import describe_transaction
