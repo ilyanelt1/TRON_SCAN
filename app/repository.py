@@ -460,10 +460,16 @@ def save_wallet_activity_events(
             raise ValueError(
                 f"wallet activity event at index {index} is missing: {', '.join(missing)}"
             )
-        invalid = [field for field in string_fields if not isinstance(event[field], str) or not event[field]]
+        invalid = [
+            field
+            for field in string_fields
+            if not isinstance(event[field], str) or not event[field]
+        ]
         if invalid:
             raise ValueError(
-                f"wallet activity event at index {index} has invalid string fields: {', '.join(invalid)}"
+                "wallet activity event at index "
+                f"{index} has invalid string fields: {
+.join(invalid)}"
             )
         unsupported = set(event) - allowed_fields
         if unsupported:
@@ -472,7 +478,11 @@ def save_wallet_activity_events(
                 f"{', '.join(sorted(unsupported))}"
             )
         timestamp = event["block_timestamp"]
-        if not isinstance(timestamp, datetime) or timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        if (
+            not isinstance(timestamp, datetime)
+            or timestamp.tzinfo is None
+            or timestamp.utcoffset() is None
+        ):
             raise ValueError(
                 f"wallet activity event at index {index} must have a timezone-aware block_timestamp"
             )
