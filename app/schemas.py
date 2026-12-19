@@ -116,6 +116,7 @@ class ContractEventResponse(BaseModel):
     token_name: str | None
     decimals: int | None
     value_raw: str | None
+    raw_data: dict[str, object]
 
 
 class ContractEventListResponse(BaseModel):
