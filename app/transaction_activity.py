@@ -240,7 +240,7 @@ def _operation_details(
             details["lock"] = lock
         lock_period = _optional_integer(parameters.get("lock_period"))
         if lock_period is not None:
-            details["lock_period"] = lock_period
+            details["lock_period_blocks"] = lock_period
     if contract_type_name in {"VoteWitnessContract", "VoteAssetContract"}:
         votes = _decode_votes(parameters.get("votes"))
         if votes:
@@ -303,6 +303,9 @@ def _operation_summary(
             summary += f" ({resource})"
         if receiver:
             summary += f" → {receiver}"
+        lock_period_blocks = _optional_integer(values.get("lock_period_blocks"))
+        if values.get("lock") is True and lock_period_blocks is not None:
+            summary += f", срок {lock_period_blocks} блоков"
         return summary
     if contract_type_name == "UnDelegateResourceContract":
         summary = f"Отмена делегирования {amount} SUN" if amount else "Отмена делегирования ресурса"
