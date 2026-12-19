@@ -150,3 +150,35 @@ def test_validate_page_rejects_trc1155_record_without_token_id() -> None:
             {"token_transfers": [record], "total": 1, "rangeTotal": 1},
             "token_transfers",
         )
+
+
+def test_validate_page_accepts_inaccurate_provider_counts() -> None:
+    records, total, range_total = _validate_page(
+        "internal",
+        {
+            "data": [],
+            "total": -1,
+            "rangeTotal": -1,
+            "totalHitsAccurate": False,
+        },
+        "data",
+    )
+
+    assert records == []
+    assert total is None
+    assert range_total is None
+
+
+def test_validate_page_accepts_one_accurate_count() -> None:
+    records, total, range_total = _validate_page(
+        "transactions",
+        {
+            "data": [{"hash": "a" * 64, "timestamp": 1_800_000_000_000}],
+            "total": 1,
+        },
+        "data",
+    )
+
+    assert len(records) == 1
+    assert total == 1
+    assert range_total is None
