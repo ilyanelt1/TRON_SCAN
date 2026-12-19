@@ -178,7 +178,6 @@ async def test_sync_wallet_rejects_page_size_above_configuration() -> None:
         )
 
 
-
 @pytest.mark.asyncio
 @respx.mock
 async def test_range_total_above_provider_window_is_split_into_smaller_ranges() -> None:
@@ -401,7 +400,6 @@ async def test_sync_wallet_rejects_future_range() -> None:
             now + timedelta(minutes=1),
             10,
         )
-
 
 
 @pytest.mark.asyncio
