@@ -32,6 +32,7 @@ from app.schemas import (
 )
 from app.sync import sync_wallet
 from app.sync_lock import SyncAlreadyRunning, wallet_sync_lock
+from app.transaction_activity import describe_transaction
 from app.transfer_sync import sync_wallet_transfers
 from app.tronscan import TronScanClient, TronScanError
 from app.validation import validate_tron_address
@@ -144,7 +145,15 @@ def wallet_transactions(
         offset=offset,
         from_date=from_date,
         to_date=to_date,
-        transactions=[TransactionResponse.model_validate(record) for record in records],
+        transactions=[
+            TransactionResponse.model_validate(
+                {
+                    **TransactionResponse.model_validate(record).model_dump(),
+                    **describe_transaction(record.raw_data),
+                }
+            )
+            for record in records
+        ],
     )
 
 
