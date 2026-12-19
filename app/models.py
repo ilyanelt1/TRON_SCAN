@@ -32,6 +32,11 @@ class Wallet(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    source_sync_status: Mapped[dict[str, object]] = mapped_column(
+        JSON,
+        default=dict,
+        nullable=False,
+    )
 
     transactions: Mapped[list[WalletTransaction]] = relationship(
         back_populates="wallet",

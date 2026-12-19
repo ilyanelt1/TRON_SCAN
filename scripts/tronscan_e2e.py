@@ -59,6 +59,7 @@ def _report(
             "checkpoint_advanced": True,
         },
         "idempotency": "passed",
+        "source_sync_status": wallet.source_sync_status,
         "database": "temporary SQLite database; no configured PostgreSQL database was used",
     }
 

@@ -35,11 +35,14 @@ def _require_token_info(
     source: str,
     index: int,
     parent_key: str = "tokenInfo",
+    require_token_id: bool = True,
 ) -> None:
     token_info = record.get(parent_key)
     if not isinstance(token_info, dict):
         raise ValueError(f"{source}[{index}] has no valid {parent_key}")
-    for key in ("tokenId", "tokenAbbr", "tokenName", "tokenType"):
+    keys = ("tokenId", "tokenAbbr", "tokenName", "tokenType")
+    required_keys = keys if require_token_id else keys[1:]
+    for key in required_keys:
         _require_string(token_info, key, source, index)
     decimals = token_info.get("tokenDecimal")
     if isinstance(decimals, bool) or not isinstance(decimals, int) or decimals < 0:
@@ -102,40 +105,76 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
         return
 
     if source == "internal":
-        for key in ("hash", "internal_hash", "from", "to", "token_id"):
+        for key in ("hash", "internal_hash", "from", "to"):
             _require_string(record, key, source, index)
         if not _is_positive_timestamp(record.get("timestamp")):
             raise ValueError(f"{source}[{index}] has no valid timestamp")
         token_list = record.get("token_list")
         if not isinstance(token_list, dict):
             raise ValueError(f"{source}[{index}] has no valid token_list")
-        _require_token_info(token_list, source, index)
+        _require_token_info(token_list, source, index, require_token_id=False)
+        call_value = token_list.get("call_value")
+        if isinstance(call_value, bool) or not isinstance(call_value, (int, str)):
+            raise ValueError(f"{source}[{index}] has no valid token_list.call_value")
+        token_info = token_list.get("tokenInfo")
+        token_info_id = token_info.get("tokenId") if isinstance(token_info, dict) else None
+        token_id = token_list.get("token_id") or record.get("token_id") or token_info_id
+        if not isinstance(token_id, str) or not token_id.strip():
+            raise ValueError(f"{source}[{index}] has no valid token ID")
         values = record.get("valueInfoList")
         if not isinstance(values, list):
             raise ValueError(f"{source}[{index}] has no valid valueInfoList")
+        for value_index, value_info in enumerate(values):
+            if not isinstance(value_info, dict):
+                raise ValueError(f"{source}[{index}].valueInfoList[{value_index}] is not an object")
+            _require_token_info(
+                value_info,
+                source,
+                value_index,
+                parent_key="tokenInfo",
+                require_token_id=False,
+            )
+            value_info_token_id = value_info["tokenInfo"].get("tokenId") or token_id
+            if not isinstance(value_info_token_id, str) or not value_info_token_id.strip():
+                raise ValueError(f"{source}[{index}].valueInfoList[{value_index}] has no token ID")
+            call_amount = value_info.get("callValue")
+            if isinstance(call_amount, bool) or not isinstance(call_amount, (int, str)):
+                raise ValueError(
+                    f"{source}[{index}].valueInfoList[{value_index}] has no valid callValue"
+                )
         return
 
     raise ValueError(f"Unknown TronScan response type: {source}")
+
+
+def _optional_count(value: object, source: str, field: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{source} response has invalid {field}")
+    return value
 
 
 def _validate_page(
     source: str,
     payload: dict[str, Any],
     records_key: str,
-) -> tuple[list[dict[str, Any]], int, int]:
+) -> tuple[list[dict[str, Any]], int | None, int | None]:
     records = payload.get(records_key)
     if not isinstance(records, list):
         raise ValueError(f"{source} response has no {records_key} array")
 
-    totals: dict[str, int] = {}
-    for key in ("total", "rangeTotal"):
-        value = payload.get(key)
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            raise ValueError(f"{source} response has no valid {key}")
-        totals[key] = value
-
-    if len(records) > totals["total"] or len(records) > totals["rangeTotal"]:
-        raise ValueError(f"{source} response has inconsistent pagination metadata")
+    if payload.get("totalHitsAccurate") is False:
+        total = None
+        range_total = None
+    else:
+        total = _optional_count(payload.get("total"), source, "total")
+        range_total = _optional_count(payload.get("rangeTotal"), source, "rangeTotal")
+        if total is None and range_total is None:
+            raise ValueError(f"{source} response has no usable pagination counters")
+        for label, count in (("total", total), ("rangeTotal", range_total)):
+            if count is not None and len(records) > count:
+                raise ValueError(f"{source} response has inconsistent {label} metadata")
 
     validated: list[dict[str, Any]] = []
     for index, record in enumerate(records):
@@ -144,7 +183,7 @@ def _validate_page(
         _validate_record(source, record, index)
         validated.append(record)
 
-    return validated, totals["total"], totals["rangeTotal"]
+    return validated, total, range_total
 
 
 async def run_smoke(address: str, days: int, limit: int) -> dict[str, Any]:

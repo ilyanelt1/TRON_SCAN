@@ -330,7 +330,7 @@ async def test_sync_source_accepts_a_single_pagination_total() -> None:
             "data",
         )
 
-    assert result == (0, 0)
+    assert result == (0, 0, 0)
     fetcher.assert_awaited_once()
 
 

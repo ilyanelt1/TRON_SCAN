@@ -114,14 +114,29 @@ def test_wallet_csv_export_includes_all_record_types_and_selected_period() -> No
 
     rows = list(csv.reader(StringIO(response.content.decode("utf-8-sig"))))
     headers = rows[0]
-    records = {row[0]: row for row in rows[1:]}
-    assert len(rows) == 4
+    data_rows = [row for row in rows[1:] if row[0] != "sync_status"]
+    records = {row[0]: row for row in data_rows}
+    assert len(data_rows) == 3
     assert set(records) == {"on_chain_transaction", "transfer", "contract_event"}
     assert records["transfer"][headers.index("token_symbol")] == "'=SUM(1,1)"
     assert records["transfer"][headers.index("direction")] == "out"
+    assert records["transfer"][headers.index("validation_status")] == "accepted_by_importer"
+    assert records["transfer"][headers.index("status_source")] == (
+        "confirm=0 query and importer validation"
+    )
     assert records["contract_event"][headers.index("event_type")] == "Approval"
     assert records["on_chain_transaction"][headers.index("tx_hash")] == "a" * 64
-    assert all(row[headers.index("tx_hash")] != "c" * 64 for row in rows[1:])
+    assert records["on_chain_transaction"][headers.index("direction")] == "operation"
+    assert records["on_chain_transaction"][headers.index("operation_amount_raw")] == "2500000"
+    assert records["on_chain_transaction"][headers.index("operation_amount_unit")] == "SUN"
+    assert records["on_chain_transaction"][headers.index("operation_resource")] == "ENERGY"
+    operation_receiver = records["on_chain_transaction"][
+        headers.index("operation_receiver_address")
+    ]
+    assert operation_receiver == COUNTERPARTY
+    status_rows = {row[headers.index("source")]: row for row in rows[1:] if row[0] == "sync_status"}
+    assert status_rows["internal"][headers.index("source_status")] == "not_recorded"
+    assert all(row[headers.index("tx_hash")] != "c" * 64 for row in data_rows)
 
 
 def test_wallet_csv_export_rejects_invalid_date_ranges() -> None:
@@ -145,3 +160,29 @@ def test_wallet_csv_export_rejects_naive_datetime_filters() -> None:
 
     assert response.status_code == 422
     assert response.json()["detail"] == "from_date must include a timezone"
+
+
+def test_wallet_sync_status_distinguishes_empty_source_from_unsynced() -> None:
+    with SessionLocal() as session:
+        wallet = session.get(Wallet, VALID_ADDRESS)
+        if wallet is None:
+            wallet = Wallet(address=VALID_ADDRESS)
+            session.add(wallet)
+        wallet.source_sync_status = {
+            "internal": {
+                "state": "success",
+                "fetched": 0,
+                "normalized": 0,
+                "inserted": 0,
+                "last_success_at": "2026-12-19T20:00:00+00:00",
+            }
+        }
+        session.commit()
+
+    response = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/sync-status")
+
+    assert response.status_code == 200
+    assert response.json()["sources"]["internal"]["state"] == "success"
+    assert response.json()["sources"]["internal"]["fetched"] == 0
+    assert response.json()["sources"]["internal"]["inserted"] == 0
+    assert response.json()["checkpoints"]["transfers"] is None

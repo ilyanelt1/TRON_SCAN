@@ -10,6 +10,7 @@ class WalletTrackResponse(BaseModel):
     is_active: bool
     created_at: datetime
     last_synced_at: datetime | None
+    source_sync_status: dict[str, object] = Field(default_factory=dict)
 
 
 class TransactionResponse(BaseModel):

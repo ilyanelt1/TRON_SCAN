@@ -375,6 +375,9 @@ async def test_sync_filters_unconfirmed_and_failed_transactions() -> None:
             wallet = session.get(Wallet, ADDRESS)
             assert wallet is not None
             assert wallet.last_synced_at is not None
+            assert wallet.source_sync_status["transactions"]["state"] == "success"
+            assert wallet.source_sync_status["transactions"]["fetched"] == 4
+            assert wallet.source_sync_status["transactions"]["normalized"] == 2
 
     assert fetched == 2
     assert inserted == 2

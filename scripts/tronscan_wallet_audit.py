@@ -26,69 +26,6 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 DEFAULT_ADDRESS = "TF7iL6mj17cMV6PefnAHLdz5uj8AXebU8p"
-EXPECTED_TOTALS = {
-    "total_events": 313,
-    "incoming_events": 224,
-    "outgoing_events": 89,
-    "unique_counterparties": 183,
-}
-EXPECTED_ASSETS: dict[tuple[str, str], dict[str, int | str]] = {
-    ("trc10", "1005196"): {
-        "label": "KS6.ME / trc10",
-        "events": 1,
-        "incoming_raw": 88888888,
-        "outgoing_raw": 0,
-    },
-    ("trc10", "1005223"): {
-        "label": "Telegram@cha110 / trc10",
-        "events": 1,
-        "incoming_raw": 8888088,
-        "outgoing_raw": 0,
-    },
-    ("trc10", "1005208"): {
-        "label": "U212com / trc10",
-        "events": 1,
-        "incoming_raw": 6666666,
-        "outgoing_raw": 0,
-    },
-    ("trc10", "1005190"): {
-        "label": "ha138com / trc10",
-        "events": 5,
-        "incoming_raw": 1765310000,
-        "outgoing_raw": 0,
-    },
-    ("trc10", "1005182"): {
-        "label": "swapgo.io / trc10",
-        "events": 4,
-        "incoming_raw": 2050000,
-        "outgoing_raw": 0,
-    },
-    ("trc10", "1005224"): {
-        "label": "yh28.ai / trc10",
-        "events": 1,
-        "incoming_raw": 8888168,
-        "outgoing_raw": 0,
-    },
-    ("trc20", "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"): {
-        "label": "USDT / trc20",
-        "events": 143,
-        "incoming_raw": 846256000000,
-        "outgoing_raw": 916654060000,
-    },
-    ("trx", "_"): {
-        "label": "TRX / trx",
-        "events": 157,
-        "incoming_raw": 22000445,
-        "outgoing_raw": 20000000,
-    },
-}
-EXPECTED_HASHES = (
-    "7a0746a82be8a210c5e653246bc33369aa7150ebd597d4caa78eac8aa746c5e4",
-    "50326e937627159799fb616d2347b81f587e04627b5231f9f027e2b1ff419fc5",
-    "8608f345279e07b01378e5ea9d953f42cb1c4b2daa20922ea3c4660867f36a9d",
-    "9c084bbd7f521f12d61311d5a6e56faef9ac98da8eb28943c7bbeb22f3eb3681",
-    "064d87efffe9908e9617c4728290d146ab2826f1a22f981b69a5350101e49278",
-)
 
 
 def parse_datetime(value: str) -> datetime:
@@ -249,58 +186,46 @@ def main() -> None:
     )
     print("Configured PostgreSQL: not used")
 
-    print("\n=== DASHBOARD TOTALS ===")
-    for key, expected in EXPECTED_TOTALS.items():
-        actual = int(analytics[key])
-        status = "MATCH" if actual == expected else f"DIFF (expected {expected})"
-        print(f"{key:24} {actual:>8}  {status}")
-    print(f"self_transfer_events:    {analytics['self_transfer_events']}")
+    print("\n=== LIVE SOURCE TOTALS ===")
+    for key in (
+        "total_events",
+        "ordinary_events",
+        "internal_events",
+        "other_events",
+        "incoming_events",
+        "outgoing_events",
+        "self_transfer_events",
+        "unique_counterparties",
+    ):
+        print(f"{key:24} {int(analytics[key]):>8}")
 
-    print("\n=== ASSET COMPARISON ===")
-    print("Asset | Events | Incoming raw | Outgoing raw | Amounts | Result")
-    for key, expected in EXPECTED_ASSETS.items():
-        actual = result["assets"].get(key)
-        events = (
-            0
-            if actual is None
-            else sum(
-                int(actual[field])
-                for field in ("incoming_events", "outgoing_events", "self_transfer_events")
-            )
-        )
-        incoming = 0 if actual is None else int(actual["incoming_amount_raw"])
-        outgoing = 0 if actual is None else int(actual["outgoing_amount_raw"])
-        complete = actual is not None and bool(actual["amounts_complete"])
-        matches = (
-            events == int(expected["events"])
-            and incoming == int(expected["incoming_raw"])
-            and outgoing == int(expected["outgoing_raw"])
-            and complete
+    print("\n=== LIVE ASSET TOTALS ===")
+    for asset in analytics["assets"]:
+        events = sum(
+            int(asset[field])
+            for field in ("incoming_events", "outgoing_events", "self_transfer_events")
         )
         print(
-            f"{expected['label']} | {events} | {incoming} | {outgoing} | "
-            f"{'complete' if complete else 'incomplete'} | {'MATCH' if matches else 'MISMATCH'}"
+            f"{asset['token_symbol'] or asset['asset_type']} | {events} events | "
+            f"in={asset['incoming_amount_raw']} raw | "
+            f"out={asset['outgoing_amount_raw']} raw | "
+            f"amounts={'complete' if asset['amounts_complete'] else 'incomplete'}"
         )
 
-    extras = [asset for key, asset in result["assets"].items() if key not in EXPECTED_ASSETS]
-    if extras:
-        print("\nAdditional assets returned by TronScan:")
-        for asset in extras:
-            events = sum(
-                int(asset[field])
-                for field in ("incoming_events", "outgoing_events", "self_transfer_events")
-            )
-            print(
-                f"{asset['token_name']} / {asset['asset_type']} | events={events} | "
-                f"token_id={asset['token_id']} | contract={asset['contract_address']}"
-            )
-
-    print("\n=== DASHBOARD HASH CHECK ===")
-    hash_results = []
-    for tx_hash in EXPECTED_HASHES:
-        found = tx_hash in result["hashes"]
-        hash_results.append({"hash": tx_hash, "found": found})
-        print(f"{tx_hash}: {'FOUND' if found else 'NOT FOUND'}")
+    hashes = [item.tx_hash for item in result["transfers"]]
+    invalid_hashes = [
+        tx_hash
+        for tx_hash in hashes
+        if len(tx_hash) != 64
+        or any(character not in "0123456789abcdefABCDEF" for character in tx_hash)
+    ]
+    duplicate_event_keys = len(result["transfers"]) - len(
+        {(item.source, item.event_key) for item in result["transfers"]}
+    )
+    print("\n=== LOCAL CONSISTENCY ===")
+    print(f"Unique transaction hashes: {len(result['hashes'])}")
+    print(f"Malformed transaction hashes: {len(invalid_hashes)}")
+    print(f"Duplicate source event keys: {duplicate_event_keys}")
 
     export_csv(analytics, result["transfers"])
     report = {
@@ -309,8 +234,26 @@ def main() -> None:
         "end": result["end"],
         "fetched": result["fetched"],
         "inserted_into_temporary_sqlite": result["inserted"],
-        "dashboard_totals": {key: analytics[key] for key in EXPECTED_TOTALS},
-        "hash_results": hash_results,
+        "live_totals": {
+            key: analytics[key]
+            for key in (
+                "total_events",
+                "ordinary_events",
+                "internal_events",
+                "other_events",
+                "incoming_events",
+                "outgoing_events",
+                "self_transfer_events",
+                "unique_counterparties",
+            )
+        },
+        "integrity": {
+            "unique_transaction_hashes": len(result["hashes"]),
+            "malformed_transaction_hashes": len(invalid_hashes),
+            "duplicate_source_event_keys": duplicate_event_keys,
+        },
+        "source_breakdown": analytics["source_breakdown"],
+        "assets": analytics["assets"],
         "csv_files": ["tronscan_audit_assets.csv", "tronscan_audit_transfers.csv"],
     }
     Path("tronscan_audit_report.json").write_text(

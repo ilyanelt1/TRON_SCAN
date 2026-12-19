@@ -45,3 +45,27 @@ unavailable, not that the endpoint failed. The importer continues using the actu
 A short page terminates pagination; if its count disagrees with the reported total, the importer
 emits a warning. A full page continues by offset, and the 10,000-record safety limit still blocks
 an incomplete checkpoint.
+
+
+## Per-source diagnostics
+
+The E2E report now includes `source_sync_status` for transactions, TRX/TRC10, TRC20/TRC721,
+TRC1155, and internal transactions. For each completed source:
+
+- `fetched` is the number of records returned by the provider;
+- `normalized` is the number of importer records after filtering/expansion;
+- `inserted` is the number of new database rows from the latest successful attempt;
+- `state` is `success`, `failed`, or `running`.
+
+When an attempt is running or failed, the current-attempt counts are `null`; the previous
+successful counters remain available as `last_success_fetched`, `last_success_normalized`,
+and `last_success_inserted`, together with the last successful time window. A failed request
+must never be interpreted as a successful empty result.
+
+A successful internal source with `fetched: 0` means the provider returned an empty page for that
+time range. `not_synced` means no successful attempt has been recorded. These states must not be
+treated as equivalent. Contract event sync is reported separately and is `disabled_missing_api_key`
+when `TRONSCAN_TRONGRID_API_KEY` is not configured.
+
+The live API also exposes `GET /api/v1/wallets/{address}/sync-status`. CSV exports include
+`sync_status` rows so an empty source can be distinguished from an unattempted or disabled source.
