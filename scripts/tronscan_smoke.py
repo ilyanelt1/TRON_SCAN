@@ -118,24 +118,34 @@ def _validate_record(source: str, record: dict[str, Any], index: int) -> None:
     raise ValueError(f"Unknown TronScan response type: {source}")
 
 
+def _optional_count(value: object, source: str, field: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{source} response has invalid {field}")
+    return value
+
+
 def _validate_page(
     source: str,
     payload: dict[str, Any],
     records_key: str,
-) -> tuple[list[dict[str, Any]], int, int]:
+) -> tuple[list[dict[str, Any]], int | None, int | None]:
     records = payload.get(records_key)
     if not isinstance(records, list):
         raise ValueError(f"{source} response has no {records_key} array")
 
-    totals: dict[str, int] = {}
-    for key in ("total", "rangeTotal"):
-        value = payload.get(key)
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            raise ValueError(f"{source} response has no valid {key}")
-        totals[key] = value
-
-    if len(records) > totals["total"] or len(records) > totals["rangeTotal"]:
-        raise ValueError(f"{source} response has inconsistent pagination metadata")
+    if payload.get("totalHitsAccurate") is False:
+        total = None
+        range_total = None
+    else:
+        total = _optional_count(payload.get("total"), source, "total")
+        range_total = _optional_count(payload.get("rangeTotal"), source, "rangeTotal")
+        if total is None and range_total is None:
+            raise ValueError(f"{source} response has no usable pagination counters")
+        for label, count in (("total", total), ("rangeTotal", range_total)):
+            if count is not None and len(records) > count:
+                raise ValueError(f"{source} response has inconsistent {label} metadata")
 
     validated: list[dict[str, Any]] = []
     for index, record in enumerate(records):
@@ -144,7 +154,7 @@ def _validate_page(
         _validate_record(source, record, index)
         validated.append(record)
 
-    return validated, totals["total"], totals["rangeTotal"]
+    return validated, total, range_total
 
 
 async def run_smoke(address: str, days: int, limit: int) -> dict[str, Any]:
