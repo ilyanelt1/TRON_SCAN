@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.repository import mark_contract_events_synced, save_contract_events, track_wallet
+from app.sync_status import record_source_sync_status
 from app.trongrid import TronGridClient, TronGridError
 
 SOURCE = "trongrid_trc20"
@@ -147,55 +148,86 @@ async def sync_wallet_contract_events(
     track_wallet(session, address)
     min_timestamp = int(from_date.timestamp() * 1000)
     max_timestamp = int(to_date.timestamp() * 1000)
-    fingerprint: str | None = None
-    seen_fingerprints: set[str] = set()
-    occurrence_counts: dict[str, int] = {}
-    fetched = 0
-    inserted = 0
-
-    for page_number in range(settings.max_sync_pages):
-        page = await client.get_trc20_account_events(
-            address,
-            settings.trongrid_page_size,
-            min_timestamp,
-            max_timestamp,
-            fingerprint,
-        )
-        records = page["data"]
-        if len(records) > settings.trongrid_page_size:
-            raise TronGridError("TronGrid returned more records than the requested page size")
-
-        normalized: list[dict[str, object]] = []
-        for index, item in enumerate(records):
-            if not isinstance(item, dict):
-                raise ValueError(f"TronGrid event at index {index} is not an object")
-            event = _normalize_event(item, index, occurrence_counts)
-            if event is not None:
-                normalized.append(event)
-
-        fetched += len(normalized)
-        inserted += save_contract_events(session, address, normalized)
-
-        meta = page["meta"]
-        next_fingerprint = meta.get("fingerprint")
-        if next_fingerprint is None:
-            break
-        if not isinstance(next_fingerprint, str) or not next_fingerprint.strip():
-            raise TronGridError("TronGrid returned invalid pagination fingerprint")
-        if next_fingerprint in seen_fingerprints or next_fingerprint == fingerprint:
-            raise TronGridError("TronGrid repeated a pagination fingerprint")
-        seen_fingerprints.add(next_fingerprint)
-        if page_number == settings.max_sync_pages - 1:
-            raise RuntimeError("TronGrid contract event synchronization page limit reached")
-        fingerprint = next_fingerprint
-    else:
-        raise RuntimeError("TronGrid contract event synchronization page limit reached")
-
-    mark_contract_events_synced(session, address, to_date)
-    logger.info(
-        "contract_event_sync_complete address=%s fetched=%s inserted=%s",
+    record_source_sync_status(
+        session,
         address,
-        fetched,
-        inserted,
+        "contract_events",
+        "running",
+        from_timestamp=min_timestamp,
+        to_timestamp=max_timestamp,
     )
-    return fetched, inserted
+    try:
+        fingerprint: str | None = None
+        seen_fingerprints: set[str] = set()
+        occurrence_counts: dict[str, int] = {}
+        fetched = 0
+        inserted = 0
+
+        for page_number in range(settings.max_sync_pages):
+            page = await client.get_trc20_account_events(
+                address,
+                settings.trongrid_page_size,
+                min_timestamp,
+                max_timestamp,
+                fingerprint,
+            )
+            records = page["data"]
+            if len(records) > settings.trongrid_page_size:
+                raise TronGridError("TronGrid returned more records than the requested page size")
+
+            normalized: list[dict[str, object]] = []
+            for index, item in enumerate(records):
+                if not isinstance(item, dict):
+                    raise ValueError(f"TronGrid event at index {index} is not an object")
+                event = _normalize_event(item, index, occurrence_counts)
+                if event is not None:
+                    normalized.append(event)
+
+            fetched += len(normalized)
+            inserted += save_contract_events(session, address, normalized)
+
+            meta = page["meta"]
+            next_fingerprint = meta.get("fingerprint")
+            if next_fingerprint is None:
+                break
+            if not isinstance(next_fingerprint, str) or not next_fingerprint.strip():
+                raise TronGridError("TronGrid returned invalid pagination fingerprint")
+            if next_fingerprint in seen_fingerprints or next_fingerprint == fingerprint:
+                raise TronGridError("TronGrid repeated a pagination fingerprint")
+            seen_fingerprints.add(next_fingerprint)
+            if page_number == settings.max_sync_pages - 1:
+                raise RuntimeError("TronGrid contract event synchronization page limit reached")
+            fingerprint = next_fingerprint
+        else:
+            raise RuntimeError("TronGrid contract event synchronization page limit reached")
+
+        mark_contract_events_synced(session, address, to_date)
+        logger.info(
+            "contract_event_sync_complete address=%s fetched=%s inserted=%s",
+            address,
+            fetched,
+            inserted,
+        )
+        record_source_sync_status(
+            session,
+            address,
+            "contract_events",
+            "success",
+            from_timestamp=min_timestamp,
+            to_timestamp=max_timestamp,
+            fetched=fetched,
+            inserted=inserted,
+        )
+        return fetched, inserted
+    except Exception as exc:
+        session.rollback()
+        record_source_sync_status(
+            session,
+            address,
+            "contract_events",
+            "failed",
+            from_timestamp=min_timestamp,
+            to_timestamp=max_timestamp,
+            error=exc,
+        )
+        raise
