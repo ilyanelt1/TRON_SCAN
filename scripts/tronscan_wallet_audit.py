@@ -27,6 +27,7 @@ from sqlalchemy.pool import StaticPool
 
 DEFAULT_ADDRESS = "TF7iL6mj17cMV6PefnAHLdz5uj8AXebU8p"
 
+
 def parse_datetime(value: str) -> datetime:
     normalized = value.replace("Z", "+00:00")
     parsed = datetime.fromisoformat(normalized)
@@ -215,7 +216,8 @@ def main() -> None:
     invalid_hashes = [
         tx_hash
         for tx_hash in hashes
-        if len(tx_hash) != 64 or any(character not in "0123456789abcdefABCDEF" for character in tx_hash)
+        if len(tx_hash) != 64
+        or any(character not in "0123456789abcdefABCDEF" for character in tx_hash)
     ]
     duplicate_event_keys = len(result["transfers"]) - len(
         {(item.source, item.event_key) for item in result["transfers"]}
