@@ -36,9 +36,9 @@ async def test_get_transactions_requests_confirmed_records() -> None:
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_get_transfers_uses_trx_trc10_endpoint_and_api_key() -> None:
-    route = respx.get(f"{BASE_URL}/api/transfer").mock(
-        return_value=httpx.Response(200, json={"data": [], "rangeTotal": 0, "total": 0})
+async def test_get_transfers_uses_current_asset_transfer_endpoint_and_api_key() -> None:
+    route = respx.get(f"{BASE_URL}/api/asset/transfer").mock(
+        return_value=httpx.Response(200, json={"Data": [], "rangeTotal": 0, "total": 0})
     )
     settings = Settings(api_key=SecretStr("server-secret"))
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
@@ -53,9 +53,10 @@ async def test_get_transfers_uses_trx_trc10_endpoint_and_api_key() -> None:
     assert request.url.params["address"] == ADDRESS
     assert request.url.params["start_timestamp"] == "1800000000000"
     assert request.url.params["end_timestamp"] == "1800086400000"
-    assert request.url.params["count"] == "true"
-    assert request.url.params["sort"] == "-timestamp"
+    assert request.url.params["limit"] == "50"
+    assert request.url.params["start"] == "0"
     assert request.url.params["confirm"] == "0"
+    assert request.url.path == "/api/asset/transfer"
 
 
 @pytest.mark.asyncio
@@ -118,8 +119,8 @@ async def test_get_transaction_info_rejects_mismatched_hash() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_transfer_endpoint_rejects_non_list_payload() -> None:
-    respx.get(f"{BASE_URL}/api/transfer").mock(
-        return_value=httpx.Response(200, json={"data": {"unexpected": True}})
+    respx.get(f"{BASE_URL}/api/asset/transfer").mock(
+        return_value=httpx.Response(200, json={"Data": {"unexpected": True}})
     )
     async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
         with pytest.raises(TronScanError, match="unexpected asset transfer page"):
