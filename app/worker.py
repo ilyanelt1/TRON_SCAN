@@ -50,7 +50,7 @@ async def run_worker() -> None:
                     timeout=settings.request_timeout_seconds,
                 )
             )
-            trongrid_client = TronGridClient(settings, tronggrid_http_client)
+            trongrid_client = TronGridClient(settings, trongrid_http_client)
 
         while not stop_event.is_set():
             with SessionLocal() as listing_session:
@@ -102,7 +102,7 @@ async def run_worker() -> None:
                                     contract_events_inserted,
                                 ) = await sync_wallet_contract_events(
                                     session,
-                                    tronggrid_client,
+                                    trongrid_client,
                                     settings,
                                     wallet.address,
                                     event_start,
