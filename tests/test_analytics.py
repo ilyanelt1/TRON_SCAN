@@ -187,14 +187,10 @@ def test_wallet_analytics_summarizes_exact_raw_amounts() -> None:
         for asset in payload["assets"]
         if asset["asset_type"] == "trc20" and asset["source"] == "trc20_trc721"
     )
-    internal_trx = next(
-        asset for asset in payload["assets"] if asset["source"] == "internal"
-    )
+    internal_trx = next(asset for asset in payload["assets"] if asset["source"] == "internal")
     assert internal_trx["source_category"] == "internal"
     assert internal_trx["incoming_amount_raw"] == "2500"
-    trc1155_asset = next(
-        asset for asset in payload["assets"] if asset["source"] == "trc1155"
-    )
+    trc1155_asset = next(asset for asset in payload["assets"] if asset["source"] == "trc1155")
     assert trc1155_asset["token_id"] == str(42)
     assert trc1155_asset["incoming_amount_raw"] == "3"
     assert usdt["incoming_amount_raw"] == "2500000"
