@@ -203,6 +203,8 @@ def _operation_details(
     details: dict[str, object] = {}
     owner = _optional_text(parameters.get("owner_address"))
     receiver = _optional_text(parameters.get("receiver_address"))
+    if receiver is None and contract_type_name in {"TransferContract", "TransferAssetContract"}:
+        receiver = _optional_text(parameters.get("to_address"))
     resource = _resource_name(parameters.get("resource"))
     proposal_id = _optional_integer(parameters.get("proposal_id"))
 
@@ -216,6 +218,8 @@ def _operation_details(
         details["proposal_id"] = proposal_id
 
     amount_fields = {
+        "TransferContract": "amount",
+        "TransferAssetContract": "amount",
         "FreezeBalanceContract": "frozen_balance",
         "UnfreezeBalanceV2Contract": "unfreeze_balance",
         "FreezeBalanceV2Contract": "frozen_balance",
@@ -227,8 +231,17 @@ def _operation_details(
         amount = _optional_integer(parameters.get(amount_field))
         if amount is not None:
             details["amount_raw"] = str(amount)
-            details["amount_unit"] = "SUN"
+            details["amount_unit"] = (
+                "raw_token_units"
+                if contract_type_name == "TransferAssetContract"
+                else "SUN"
+            )
             details["amount_field"] = amount_field
+
+    if contract_type_name == "TransferAssetContract":
+        token_id = _optional_text(parameters.get("asset_name"))
+        if token_id is not None:
+            details["token_id"] = token_id
 
     if contract_type_name == "FreezeBalanceContract":
         duration = _optional_integer(parameters.get("frozen_duration"))
@@ -282,6 +295,19 @@ def _operation_summary(
     receiver = _optional_text(values.get("receiver_address"))
     proposal_id = _optional_integer(values.get("proposal_id"))
 
+    if contract_type_name == "TransferContract":
+        summary = f"Перевод {amount} SUN" if amount is not None else "Перевод TRX"
+        if receiver:
+            summary += f" → {receiver}"
+        return summary
+    if contract_type_name == "TransferAssetContract":
+        token_id = _optional_text(values.get("token_id"))
+        summary = f"Перевод {amount} единиц TRC10" if amount is not None else "Перевод TRC10"
+        if token_id:
+            summary += f" (token ID {token_id})"
+        if receiver:
+            summary += f" → {receiver}"
+        return summary
     if contract_type_name in {"FreezeBalanceContract", "FreezeBalanceV2Contract"}:
         duration = _optional_integer(values.get("duration_days"))
         summary = f"Заморозка {amount} SUN" if amount is not None else "Заморозка TRX"
