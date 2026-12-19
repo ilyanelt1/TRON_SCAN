@@ -320,12 +320,22 @@ def _operation_summary(
         return f"Голосование: {count} голосов" if count is not None else "Голосование"
     if contract_type_name == "ProposalCreateContract":
         count = _optional_integer(values.get("parameter_count"))
-        return f"Создание proposal ({count} параметров)" if count is not None else "Создание proposal"
+        if count is not None:
+            return f"Создание proposal ({count} параметров)"
+        return "Создание proposal"
     if contract_type_name == "ProposalApproveContract":
-        action = "Подтверждение" if values.get("is_add_approval") is not False else "Отзыв подтверждения"
-        return f"{action} proposal {proposal_id}" if proposal_id is not None else action + " proposal"
+        action = (
+            "Подтверждение"
+            if values.get("is_add_approval") is not False
+            else "Отзыв подтверждения"
+        )
+        if proposal_id is not None:
+            return f"{action} proposal {proposal_id}"
+        return action + " proposal"
     if contract_type_name == "ProposalDeleteContract":
-        return f"Удаление proposal {proposal_id}" if proposal_id is not None else "Удаление proposal"
+        if proposal_id is not None:
+            return f"Удаление proposal {proposal_id}"
+        return "Удаление proposal"
     if contract_type_name == "AccountPermissionUpdateContract":
         return "Изменение разрешений аккаунта"
     if contract_type_name == "WithdrawBalanceContract":
