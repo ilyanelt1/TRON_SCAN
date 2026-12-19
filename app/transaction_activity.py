@@ -327,11 +327,13 @@ def _operation_summary(
             return f"Создание proposal ({count} параметров)"
         return "Создание proposal"
     if contract_type_name == "ProposalApproveContract":
-        action = (
-            "Подтверждение"
-            if values.get("is_add_approval") is not False
-            else "Отзыв подтверждения"
-        )
+        is_add_approval = values.get("is_add_approval")
+        if is_add_approval is True:
+            action = "Подтверждение"
+        elif is_add_approval is False:
+            action = "Отзыв подтверждения"
+        else:
+            action = "Изменение подтверждения"
         if proposal_id is not None:
             return f"{action} proposal {proposal_id}"
         return action + " proposal"
