@@ -359,3 +359,61 @@ def test_lists_saved_transfers_with_asset_filter() -> None:
         "trc20_trc721",
     }
     assert invalid_source.status_code == 422
+
+
+
+def test_transactions_api_exposes_contract_activity_without_changing_transfer_analytics() -> None:
+    contract_hash = "f" * 64
+    staking_hash = "e" * 64
+    with SessionLocal() as session:
+        session.add(Wallet(address=VALID_ADDRESS))
+        session.commit()
+        save_transactions(
+            session,
+            VALID_ADDRESS,
+            [
+                {
+                    "hash": contract_hash,
+                    "timestamp": 1791547200000,
+                    "ownerAddress": VALID_ADDRESS,
+                    "toAddress": "TContractAddress",
+                    "contractType": 31,
+                    "contractData": {"contract_address": "TContractAddress"},
+                    "trigger_info": {"methodName": "swapExactTokensForTokens"},
+                    "contractRet": "SUCCESS",
+                    "confirmed": True,
+                    "revert": False,
+                },
+                {
+                    "hash": staking_hash,
+                    "timestamp": 1791547201000,
+                    "ownerAddress": VALID_ADDRESS,
+                    "contractType": 57,
+                    "contractRet": "SUCCESS",
+                    "confirmed": True,
+                    "revert": False,
+                },
+            ],
+        )
+
+    response = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/transactions")
+    analytics = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/analytics")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 2
+    contract = next(item for item in payload["transactions"] if item["tx_hash"] == contract_hash)
+    staking = next(item for item in payload["transactions"] if item["tx_hash"] == staking_hash)
+    assert contract["contract_type"] == 31
+    assert contract["contract_type_name"] == "TriggerSmartContract"
+    assert contract["activity_category"] == "contract"
+    assert contract["contract_address"] == "TContractAddress"
+    assert contract["method_name"] == "swapExactTokensForTokens"
+    assert contract["execution_status"] == "SUCCESS"
+    assert contract["is_confirmed"] is True
+    assert contract["is_reverted"] is False
+    assert staking["contract_type_name"] == "DelegateResourceContract"
+    assert staking["activity_category"] == "staking"
+
+    assert analytics.status_code == 200
+    assert analytics.json()["total_events"] == 0
