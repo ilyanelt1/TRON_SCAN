@@ -55,8 +55,18 @@ def test_save_activity_events_is_idempotent_per_source_and_event_key() -> None:
             ADDRESS,
             [
                 make_event(),
-                make_event(category="staking", activity_type="delegate_resource"),
-                make_event(source="alternate_provider"),
+                make_event(
+                    source="transaction_contract",
+                    category="staking",
+                    activity_type="delegate_resource",
+                    event_key="delegate:0",
+                    tx_hash="b" * 64,
+                ),
+                make_event(
+                    source="alternate_provider",
+                    event_key="approval:0",
+                    tx_hash="c" * 64,
+                ),
             ],
         )
         repeated = save_wallet_activity_events(
