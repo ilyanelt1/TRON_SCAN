@@ -92,6 +92,8 @@ class TransferListResponse(BaseModel):
 
 
 class AssetAnalyticsResponse(BaseModel):
+    source: str
+    source_category: str
     asset_type: str
     contract_address: str | None
     token_id: str | None
