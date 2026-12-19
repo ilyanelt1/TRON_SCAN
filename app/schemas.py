@@ -148,3 +148,40 @@ class WalletAnalyticsResponse(BaseModel):
     unique_counterparties: int
     assets: list[AssetAnalyticsResponse]
     counterparties: list[CounterpartyAnalyticsResponse]
+
+
+
+class WalletActivityEventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    source: str
+    activity_category: str
+    activity_type: str
+    event_key: str
+    tx_hash: str
+    block_timestamp: datetime
+    event_index: int | None
+    provider_event_id: str | None
+    contract_address: str | None
+    actor_address: str | None
+    counterparty_address: str | None
+    status: str
+    is_confirmed: bool | None
+    is_reverted: bool | None
+    value_raw: str | None
+    value_unit: str | None
+    normalized_data: dict[str, object] | None
+
+
+class WalletActivityEventListResponse(BaseModel):
+    address: str
+    total: int
+    limit: int
+    offset: int
+    category: str | None
+    source: str | None
+    status: str | None
+    from_date: datetime | None
+    to_date: datetime | None
+    events: list[WalletActivityEventResponse]
