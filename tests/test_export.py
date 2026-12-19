@@ -157,3 +157,29 @@ def test_wallet_csv_export_rejects_naive_datetime_filters() -> None:
 
     assert response.status_code == 422
     assert response.json()["detail"] == "from_date must include a timezone"
+
+
+def test_wallet_sync_status_distinguishes_empty_source_from_unsynced() -> None:
+    with SessionLocal() as session:
+        wallet = session.get(Wallet, VALID_ADDRESS)
+        if wallet is None:
+            wallet = Wallet(address=VALID_ADDRESS)
+            session.add(wallet)
+        wallet.source_sync_status = {
+            "internal": {
+                "state": "success",
+                "fetched": 0,
+                "normalized": 0,
+                "inserted": 0,
+                "last_success_at": "2026-12-19T20:00:00+00:00",
+            }
+        }
+        session.commit()
+
+    response = client.get(f"/api/v1/wallets/{VALID_ADDRESS}/sync-status")
+
+    assert response.status_code == 200
+    assert response.json()["sources"]["internal"]["state"] == "success"
+    assert response.json()["sources"]["internal"]["fetched"] == 0
+    assert response.json()["sources"]["internal"]["inserted"] == 0
+    assert response.json()["checkpoints"]["transfers"] is None
