@@ -86,3 +86,51 @@ async def test_trongrid_client_rejects_provider_unsuccessful_response() -> None:
                 1_791_547_200_000,
                 1_791_633_600_000,
             )
+
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_trongrid_client_retries_rate_limit_using_retry_after() -> None:
+    route = respx.get(f"{BASE_URL}/v1/accounts/{ADDRESS}/transactions/trc20")
+    route.side_effect = [
+        httpx.Response(429, headers={"Retry-After": "0"}),
+        httpx.Response(200, json={"success": True, "data": [], "meta": {}}),
+    ]
+    settings = Settings(
+        trongrid_api_key="trongrid-test-key",
+        request_max_retries=1,
+        retry_backoff_seconds=0,
+    )
+
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        page = await TronGridClient(settings, http_client).get_trc20_account_events(
+            ADDRESS,
+            10,
+            1_791_547_200_000,
+            1_791_633_600_000,
+        )
+
+    assert route.call_count == 2
+    assert page["data"] == []
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_trongrid_client_rejects_empty_pagination_fingerprint() -> None:
+    respx.get(f"{BASE_URL}/v1/accounts/{ADDRESS}/transactions/trc20").mock(
+        return_value=httpx.Response(
+            200,
+            json={"success": True, "data": [], "meta": {"fingerprint": "  "}},
+        )
+    )
+    settings = Settings(trongrid_api_key="trongrid-test-key")
+
+    async with httpx.AsyncClient(base_url=BASE_URL) as http_client:
+        with pytest.raises(TronGridError, match="invalid pagination metadata"):
+            await TronGridClient(settings, http_client).get_trc20_account_events(
+                ADDRESS,
+                10,
+                1_791_547_200_000,
+                1_791_633_600_000,
+            )
