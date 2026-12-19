@@ -73,7 +73,9 @@ async def test_contract_event_sync_keeps_approval_separate_and_skips_transfer() 
             second = await sync_wallet_contract_events(
                 session, client, settings, ADDRESS, START, END
             )
-            events = list(session.query(WalletContractEvent).order_by(WalletContractEvent.event_type))
+            events = list(
+                session.query(WalletContractEvent).order_by(WalletContractEvent.event_type)
+            )
             transfers_count = session.query(WalletTransfer).count()
             wallet = session.get(Wallet, ADDRESS)
 
@@ -220,7 +222,6 @@ async def test_contract_event_sync_requires_timezone_and_api_key() -> None:
                 now.replace(tzinfo=None),
                 now,
             )
-
 
 
 @pytest.mark.asyncio
