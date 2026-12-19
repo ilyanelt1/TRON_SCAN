@@ -76,7 +76,6 @@ def test_validate_page_rejects_invalid_trc20_token_metadata() -> None:
         )
 
 
-
 def test_validate_page_accepts_trc1155_transfer_and_approval_records() -> None:
     common = {
         "block_ts": 1_800_000_000_000,
