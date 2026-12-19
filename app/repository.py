@@ -468,7 +468,8 @@ def save_wallet_activity_events(
         if invalid:
             raise ValueError(
                 "wallet activity event at index "
-                f"{index} has invalid string fields: {
+                f"wallet activity event at index {index} "
+                f"has invalid string fields: {invalid!r}"
 .join(invalid)}"
             )
         unsupported = set(event) - allowed_fields
