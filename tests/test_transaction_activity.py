@@ -89,7 +89,7 @@ def test_decodes_stake_2_delegate_resource_from_fullnode_payload() -> None:
                             "balance": 2500000,
                             "resource": 1,
                             "lock": True,
-                            "lock_period": 86400,
+                            "lock_period_blocks": 86400,
                         }
                     },
                 }
@@ -108,9 +108,9 @@ def test_decodes_stake_2_delegate_resource_from_fullnode_payload() -> None:
         "amount_unit": "SUN",
         "amount_field": "balance",
         "lock": True,
-        "lock_period": 86400,
+        "lock_period_blocks": 86400,
     }
-    assert result["operation_summary"] == "Делегирование 2500000 SUN (ENERGY) → Treceiver"
+    assert result["operation_summary"] == "Делегирование 2500000 SUN (ENERGY) → Treceiver, срок 86400 блоков"
 
 
 def test_decodes_vote_witness_contract_and_vote_targets() -> None:
